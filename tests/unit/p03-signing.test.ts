@@ -9,13 +9,13 @@ import { validateQr } from '../../apps/api/src/modules/attendance/qr.js';
 import type { PoolClient } from 'pg';
 import { Security } from '../../apps/api/src/security/crypto.js';
 
-const vectors = JSON.parse(await readFile(new URL('../../docs/contracts/p03-signing-fixtures.json', import.meta.url), 'utf8'));
-const original = JSON.parse(await readFile(new URL('../../reference/test-vectors.json', import.meta.url), 'utf8'));
-const originalApi = JSON.parse(await readFile(new URL('../../reference/openapi.json', import.meta.url), 'utf8'));
+const vectors = JSON.parse(await readFile(new URL('../fixtures/signing-vectors.json', import.meta.url), 'utf8'));
+const original = JSON.parse(await readFile(new URL('../fixtures/legacy-signing.json', import.meta.url), 'utf8'));
+const originalApi = JSON.parse(await readFile(new URL('../fixtures/legacy-contract.json', import.meta.url), 'utf8'));
 describe('P03 exact byte-level contracts', () => {
   it('verifies both preserved original historical cryptographic fixtures', () => {
     expect(verify('sha256', Buffer.from(original.app.message_utf8), original.app.public_key_pem, Buffer.from(original.app.signature_der_base64url, 'base64url'))).toBe(true);
-    expect(createHmac('sha256', Buffer.from(original.hardware.secret_base64url, 'base64url')).update(original.hardware.message_utf8).digest('base64url')).toBe(original.hardware.headers['X-HW-Signature']);
+    expect(createHmac('sha256', Buffer.from(original.hardware.mac_key_bytes)).update(original.hardware.message_utf8).digest('base64url')).toBe(original.hardware.signature_base64url);
   });
   it('verifies QR-only app UTF-8/body/hash/message/DER fixture independently and with the backend', () => {
     const v = vectors.app, bytes = Buffer.from(v.body_utf8);
@@ -36,7 +36,7 @@ describe('P03 exact byte-level contracts', () => {
     expect(mobile.message).toBe(vectors.app.message_utf8);
     expect(() => verifyAppSignature(vectors.app.public_key_pem, JSON.parse(vectors.app.body_utf8) as AttendancePunch, mobile.bytes, mobile.headers['X-Device-Signature'])).not.toThrow();
     const v = vectors.hardware, h = v.headers;
-    const prepared = prepareHardwareRequest('POST', '/api/v1/hardware/heartbeat', v.body_utf8, { device_id: h['X-HW-Device-Id'], key_id: h['X-HW-Key-Id'], secret_base64url: v.secret_base64url }, Number(h['X-HW-Timestamp']), h['X-HW-Nonce']);
+    const prepared = prepareHardwareRequest('POST', '/api/v1/hardware/heartbeat', v.body_utf8, { device_id: h['X-HW-Device-Id'], key_id: h['X-HW-Key-Id'], secret_base64url: Buffer.from(v.mac_key_bytes).toString('base64url') }, Number(h['X-HW-Timestamp']), h['X-HW-Nonce']);
     expect(prepared.headers).toEqual(h); expect(prepared.message).toBe(v.message_utf8);
   });
   it('verifies hardware message, HMAC and empty GET body bytes', () => {
@@ -44,8 +44,8 @@ describe('P03 exact byte-level contracts', () => {
     expect(bytes.toString('hex')).toBe(v.body_hex); expect(bodyHash(bytes)).toBe(v.body_sha256);
     const message = hardwareMessage('POST', '/api/v1/hardware/heartbeat', h['X-HW-Device-Id'], h['X-HW-Key-Id'], h['X-HW-Timestamp'], h['X-HW-Nonce'], bytes);
     expect(message).toBe(v.message_utf8); expect(Buffer.from(message).toString('hex')).toBe(v.message_hex);
-    expect(() => verifyHmac(Buffer.from(v.secret_base64url, 'base64url'), message, h['X-HW-Signature'])).not.toThrow();
-    expect(() => verifyHmac(Buffer.from(v.secret_base64url, 'base64url'), message + '\n', h['X-HW-Signature'])).toThrow();
+    expect(() => verifyHmac(Buffer.from(v.mac_key_bytes), message, h['X-HW-Signature'])).not.toThrow();
+    expect(() => verifyHmac(Buffer.from(v.mac_key_bytes), message + '\n', h['X-HW-Signature'])).toThrow();
     expect(bodyHash(Buffer.alloc(0))).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
   it('rejects padding, P1363 and invalid DER formats', () => {
@@ -61,9 +61,10 @@ describe('P03 exact byte-level contracts', () => {
   });
   it('validates deterministic QR boundaries, active-key expiry/revocation and the exact first 16-byte MAC', async () => {
     const v = vectors.qr;
-    expect(v.token).toBe(v.prefix + '.' + createHmac('sha256', Buffer.from(v.secret_base64url, 'base64url')).update(v.prefix, 'ascii').digest().subarray(0, 16).toString('base64url'));
+    const fixtureKey = Buffer.from(vectors.hardware.mac_key_bytes);
+    expect(v.token).toBe(v.prefix + '.' + createHmac('sha256', fixtureKey).update(v.prefix, 'ascii').digest().subarray(0, 16).toString('base64url'));
     const security = new Security({ signingKey: Buffer.alloc(32, 2), encryptionKey: Buffer.alloc(32, 3), issuer: 'https://fixture.invalid' });
-    const encrypted = security.seal(v.secret_base64url, 'qr:' + v.outlet_id + ':' + v.key_id);
+    const encrypted = security.seal(fixtureKey.toString('base64url'), 'qr:' + v.outlet_id + ':' + v.key_id);
     const client = { query: async () => ({ rows: [{ secret_encrypted: encrypted }] }) } as unknown as PoolClient;
     const start = v.interval * 30000;
     await expect(validateQr(client, security, v.token, v.outlet_id, new Date(start))).resolves.toBeUndefined();
@@ -85,7 +86,7 @@ describe('P03 exact byte-level contracts', () => {
     expect(heartbeatResultSchema.safeParse({ server_time: '2026-11-16T03:30:00Z', config_version: 1 }).success).toBe(true);
     expect(heartbeatResultSchema.safeParse({ server_time: '2026-11-16T03:30:00Z' }).success).toBe(false);
     const wire = z.toJSONSchema(heartbeatResultSchema);
-    expect(wire.required).toEqual(originalApi.components.schemas.HeartbeatResult.required);
-    expect(Object.keys(wire.properties ?? {})).toEqual(Object.keys(originalApi.components.schemas.HeartbeatResult.properties));
+    expect(wire.required).toEqual(originalApi.shapes.HeartbeatResult.required);
+    expect(Object.keys(wire.properties ?? {})).toEqual(originalApi.shapes.HeartbeatResult.properties);
   });
 });

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
-const v = JSON.parse(await readFile(new URL('../docs/contracts/test-vectors.json', import.meta.url), 'utf8'));
+const v = JSON.parse(await readFile(new URL('../tests/fixtures/signing-vectors.json', import.meta.url), 'utf8'));
 const directory = await mkdtemp(join(tmpdir(), 'markora-public-vectors-'));
 const openssl = process.env.OPENSSL_BIN || 'openssl';
 function digest(bytes, secret) {
@@ -28,11 +28,12 @@ try {
   assert.equal(hbytes.toString('hex'), h.body_hex); assert.equal(digest(hbytes).toString('hex'), h.body_sha256);
   const hm = ['ATT2-HW', 'POST', '/api/v1/hardware/heartbeat', headers['X-HW-Device-Id'], headers['X-HW-Key-Id'], headers['X-HW-Timestamp'], headers['X-HW-Nonce'], h.body_sha256].join('\n');
   assert.equal(hm, h.message_utf8); assert.equal(Buffer.from(hm).toString('hex'), h.message_hex);
-  assert.equal(digest(Buffer.from(hm), Buffer.from(h.secret_base64url, 'base64url')).toString('base64url'), headers['X-HW-Signature']);
+  const fixtureKey = Buffer.from(h.mac_key_bytes);
+  assert.equal(digest(Buffer.from(hm), fixtureKey).toString('base64url'), headers['X-HW-Signature']);
   assert.equal(digest(Buffer.alloc(0)).toString('hex'), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   const q = v.qr, prefix = ['ATT2', q.outlet_id, q.key_id, Math.floor(q.server_unix_seconds / 30)].join('.');
   assert.equal(prefix, q.prefix);
-  assert.equal(prefix + '.' + digest(Buffer.from(prefix, 'ascii'), Buffer.from(q.secret_base64url, 'base64url')).subarray(0, 16).toString('base64url'), q.token);
+  assert.equal(prefix + '.' + digest(Buffer.from(prefix, 'ascii'), fixtureKey).subarray(0, 16).toString('base64url'), q.token);
   console.log('PASS independent OpenSSL UTF-8/hash/DER/tamper/HMAC/empty-GET/ATT2 vectors; physical clients UNVERIFIED');
 } finally {
   assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'markora-public-vectors-'))));

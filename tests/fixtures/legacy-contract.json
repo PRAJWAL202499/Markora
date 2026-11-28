@@ -1,0 +1,103 @@
+{
+  "healthSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "UNAVAILABLE"
+        ]
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "healthOperations": [
+    "GET_health_live",
+    "GET_health_ready"
+  ],
+  "shapes": {
+    "HeartbeatResult": {
+      "required": [
+        "server_time",
+        "config_version"
+      ],
+      "properties": [
+        "server_time",
+        "config_version"
+      ]
+    },
+    "Pair": {
+      "required": [
+        "pairing_token"
+      ],
+      "properties": [
+        "pairing_token"
+      ]
+    },
+    "PairResult": {
+      "required": [
+        "display_id",
+        "display_token",
+        "outlet"
+      ],
+      "properties": [
+        "display_id",
+        "display_token",
+        "outlet"
+      ]
+    },
+    "QrResult": {
+      "required": [
+        "qr_token",
+        "display_refresh_at",
+        "token_valid_until",
+        "server_time",
+        "outlet"
+      ],
+      "properties": [
+        "qr_token",
+        "display_refresh_at",
+        "token_valid_until",
+        "server_time",
+        "outlet"
+      ]
+    },
+    "PairingResult": {
+      "required": [
+        "display_id",
+        "pairing_token",
+        "expires_at"
+      ],
+      "properties": [
+        "display_id",
+        "pairing_token",
+        "expires_at"
+      ]
+    },
+    "DisplayHeartbeat": {
+      "required": [
+        "app_version"
+      ],
+      "properties": [
+        "app_version",
+        "last_qr_interval"
+      ]
+    },
+    "QrRotationResult": {
+      "required": [
+        "outlet_id",
+        "key_id",
+        "previous_key_expires_at"
+      ],
+      "properties": [
+        "outlet_id",
+        "key_id",
+        "previous_key_expires_at"
+      ]
+    }
+  }
+}

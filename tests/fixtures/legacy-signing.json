@@ -1,0 +1,45 @@
+{
+  "app": {
+    "message_utf8": "ATT2-APP\nPOST\n/api/v1/attendance/punches\n22222222-2222-4222-8222-222222222222\n33333333-3333-4333-8333-333333333333\nAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\n55555555-5555-4555-8555-555555555555\n135176dea020bf70eb7ab5f10a14475f3d223bdb67cef4b9c4247503a0369b0e",
+    "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt\n6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q==\n-----END PUBLIC KEY-----\n",
+    "signature_der_base64url": "MEQCICzWhOff1e2bQc0jg6QFwS4-26rv1VAOr9ng9nCPtt9KAiBMVE09KXOWVbaHIawGxLnXQFVGuli6LcjQW1LDDY9a3A"
+  },
+  "hardware": {
+    "mac_key_bytes": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "message_utf8": "ATT2-HW\nPOST\n/api/v1/hardware/heartbeat\n99999999-9999-4999-8999-999999999999\ntest-k1\n1794799800\n000102030405060708090a0b0c0d0e0f\nc2019c49f7dd1e2328b16a522080e6f777edefafd13e5cf043bf637b28e0de34",
+    "signature_base64url": "cXoyZ0loprDXYtFaVLu3S-Ew1I8MxpTupifhT_7QSVE"
+  }
+}

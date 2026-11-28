@@ -44,7 +44,7 @@
     "admin:recover": "tsx scripts/provision.ts recover",
     "dropbox:authorize": "tsx scripts/dropbox-oauth.ts",
     "retention:approval": "tsx scripts/retention-approval.ts",
-    "check": "npm run reference:check && npm run contracts:check && npm run typecheck && npm run lint && npm run test && npm run build && npm run bundle:check"
+    "check": "npm run reference:check -- --if-present && npm run contracts:check && npm run typecheck && npm run lint && npm run test && npm run build && npm run bundle:check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

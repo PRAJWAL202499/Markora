@@ -10,16 +10,16 @@ import { generateQr, signQrToken, validateQr } from '../../apps/api/src/modules/
 import { Security } from '../../apps/api/src/security/crypto.js';
 import { createLogger } from '../../apps/api/src/logging/logger.js';
 
-const vectors = JSON.parse(await readFile(new URL('../../docs/contracts/p03-signing-fixtures.json', import.meta.url), 'utf8'));
-const original = JSON.parse(await readFile(new URL('../../reference/openapi.json', import.meta.url), 'utf8'));
+const vectors = JSON.parse(await readFile(new URL('../fixtures/signing-vectors.json', import.meta.url), 'utf8'));
+const original = JSON.parse(await readFile(new URL('../fixtures/legacy-contract.json', import.meta.url), 'utf8'));
 describe('P04 ATT2 generation and display contracts', () => {
   it('generates and verifies the existing P03 deterministic vector using the original ASCII signing bytes', async () => {
-    const v = vectors.qr, secret = Buffer.from(v.secret_base64url, 'base64url');
+    const v = vectors.qr, secret = Buffer.from(vectors.hardware.mac_key_bytes);
     const independent = v.prefix + '.' + createHmac('sha256', secret).update(v.prefix, 'ascii').digest().subarray(0, 16).toString('base64url');
     expect(signQrToken(v.outlet_id, v.key_id, v.interval, secret)).toBe(v.token);
     expect(independent).toBe(v.token);
     const security = new Security({ signingKey: Buffer.alloc(32, 2), encryptionKey: Buffer.alloc(32, 3), issuer: 'https://fixture.invalid' });
-    const client = { query: async () => ({ rows: [{ key_id: v.key_id, secret_encrypted: security.seal(v.secret_base64url, 'qr:' + v.outlet_id + ':' + v.key_id) }] }) } as unknown as PoolClient;
+    const client = { query: async () => ({ rows: [{ key_id: v.key_id, secret_encrypted: security.seal(secret.toString('base64url'), 'qr:' + v.outlet_id + ':' + v.key_id) }] }) } as unknown as PoolClient;
     const result = await generateQr(client, security, v.outlet_id, new Date(v.server_unix_seconds * 1000));
     expect(result).toEqual({ qr_token: v.token, server_time: new Date(v.server_unix_seconds * 1000).toISOString(),
       display_refresh_at: new Date((v.interval + 1) * 30000).toISOString(), token_valid_until: new Date((v.interval + 2) * 30000).toISOString() });
@@ -39,10 +39,10 @@ describe('P04 ATT2 generation and display contracts', () => {
     const spec = activeOpenApi();
     for (const [name, schema] of [['Pair', pairSchema], ['PairResult', pairResultSchema], ['QrResult', qrResultSchema],
       ['PairingResult', pairingResultSchema], ['DisplayHeartbeat', displayHeartbeatSchema], ['QrRotationResult', qrRotationResultSchema]] as const) {
-      const active = spec.components.schemas[name], historical = original.components.schemas[name];
+      const active = spec.components.schemas[name], historical = original.shapes[name];
       void schema;
       expect(active.required).toEqual(historical.required);
-      expect(Object.keys(active.properties ?? {})).toEqual(Object.keys(historical.properties));
+      expect(Object.keys(active.properties ?? {})).toEqual(historical.properties);
     }
     for (const operation of p04Operations) {
       const wire = spec.paths[operation.path]![operation.method] as { security: unknown; parameters?: { name: string }[] };

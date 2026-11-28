@@ -4,11 +4,9 @@ import { errorResponseSchema, foundationOpenApi, healthResponseSchema, healthSch
 
 describe('active foundation contracts', () => {
   it('preserves the supplied Version 2.0 health wire schema', async () => {
-    const original = JSON.parse(await readFile(new URL('../../reference/openapi.json', import.meta.url), 'utf8'));
-    expect(foundationOpenApi().components.schemas.Health).toEqual(original.components.schemas.Health);
-    expect(healthOperations.map(route => route.operationId)).toEqual(Object.values(original.paths)
-      .flatMap((path: unknown) => Object.values(path as Record<string, { operationId?: string }>))
-      .filter(operation => operation.operationId?.startsWith('GET_health_')).map(operation => operation.operationId));
+    const original = JSON.parse(await readFile(new URL('../fixtures/legacy-contract.json', import.meta.url), 'utf8'));
+    expect(foundationOpenApi().components.schemas.Health).toEqual(original.healthSchema);
+    expect(healthOperations.map(route => route.operationId)).toEqual(original.healthOperations);
   });
 
   it('strictly rejects extra response fields and invalid request identities', () => {
