@@ -1,0 +1,638 @@
+{
+  "contract_version": "0.8.0",
+  "api_base_path": "/api/v1",
+  "purpose": "Illustrative synthetic request/response sequence. All identifiers and dates are examples. @ values are descriptive placeholders, never credentials. No HTTP calls were made for this transcript.",
+  "runtime_values": "Use an authorized disposable environment, result IDs and live times. Take authorization and proof values from the current actor or preceding response. Scan two fresh test QR values. Sign each newly frozen JSON body. For replay, use the original saved bytes and valid signature under current same-phone access. The HTTP response header X-Request-Id is new for the replay, while its JSON request_id remains as shown.",
+  "steps": [
+    {
+      "label": "Owner creates an employee at an existing synthetic outlet",
+      "actor": "operator",
+      "request": {
+        "method": "POST",
+        "path": "/admin/employees",
+        "headers": {
+          "Authorization": "Bearer @operator_access",
+          "Origin": "@approved_browser_origin",
+          "X-CSRF-Token": "@operator_csrf",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "Asha Demo",
+          "login": "asha.demo",
+          "outlet_id": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "name": "Asha Demo",
+            "login": "asha.demo",
+            "role": "EMPLOYEE",
+            "outlet_id": "00000000-0000-4000-8000-000000000002",
+            "active": true,
+            "mfa_enrolled": false,
+            "password_set": false
+          },
+          "request_id": "00000000-0000-4000-8000-000000000800"
+        }
+      }
+    },
+    {
+      "label": "Owner privately issues the initial activation link",
+      "actor": "operator",
+      "request": {
+        "method": "POST",
+        "path": "/admin/employees/00000000-0000-4000-8000-000000000001/activation",
+        "headers": {
+          "Authorization": "Bearer @operator_access",
+          "Origin": "@approved_browser_origin",
+          "X-CSRF-Token": "@operator_csrf",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "reason": "Create synthetic training access"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "activation_token": "@activation_token",
+            "expires_at": "2026-11-29T01:56:00.000Z",
+            "purpose": "ACTIVATION"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000801"
+        }
+      }
+    },
+    {
+      "label": "Set the password via the owner-issued link",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/auth/activate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "token": "@activation_token",
+          "password": "@synthetic_password"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "status": "PASSWORD_SET"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000802"
+        }
+      }
+    },
+    {
+      "label": "Sign in for first-time device setup",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/auth/login",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "login": "asha.demo",
+          "password": "@synthetic_password",
+          "channel": "NATIVE"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "access_token": "@bootstrap_access",
+            "refresh_token": "@bootstrap_refresh",
+            "expires_in": 900,
+            "scope": "BOOTSTRAP",
+            "user": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Asha Demo",
+              "login": "asha.demo",
+              "role": "EMPLOYEE",
+              "outlet_id": "00000000-0000-4000-8000-000000000002",
+              "active": true,
+              "mfa_enrolled": false,
+              "password_set": true
+            }
+          },
+          "request_id": "00000000-0000-4000-8000-000000000803"
+        }
+      }
+    },
+    {
+      "label": "Register the public key generated for this phone",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/me/devices",
+        "headers": {
+          "Authorization": "Bearer @bootstrap_access",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "public_key_pem": "@phone_public_spki_pem",
+          "label": "Training Android"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "user_id": "00000000-0000-4000-8000-000000000001",
+            "label": "Training Android",
+            "status": "PENDING",
+            "created_at": "2026-11-28T02:01:00.000Z",
+            "replacement_of": null,
+            "replacement_requested_at": null,
+            "replacement_request_id": null,
+            "approved_by": null,
+            "revoked_at": null
+          },
+          "request_id": "00000000-0000-4000-8000-000000000804"
+        }
+      }
+    },
+    {
+      "label": "Owner approves this phone",
+      "actor": "operator",
+      "request": {
+        "method": "POST",
+        "path": "/admin/devices/00000000-0000-4000-8000-000000000003/approve",
+        "headers": {
+          "Authorization": "Bearer @operator_access",
+          "Origin": "@approved_browser_origin",
+          "X-CSRF-Token": "@operator_csrf",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "reason": "Approve the training phone",
+          "revoke_previous": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "user_id": "00000000-0000-4000-8000-000000000001",
+            "label": "Training Android",
+            "status": "ACTIVE",
+            "created_at": "2026-11-28T02:01:00.000Z",
+            "replacement_of": null,
+            "replacement_requested_at": null,
+            "replacement_request_id": null,
+            "approved_by": "00000000-0000-4000-8000-000000000004",
+            "revoked_at": null
+          },
+          "request_id": "00000000-0000-4000-8000-000000000805"
+        }
+      }
+    },
+    {
+      "label": "Read own phone status",
+      "actor": "employee",
+      "request": {
+        "method": "GET",
+        "path": "/me/devices/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer @bootstrap_access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "user_id": "00000000-0000-4000-8000-000000000001",
+            "label": "Training Android",
+            "status": "ACTIVE",
+            "created_at": "2026-11-28T02:01:00.000Z",
+            "replacement_of": null,
+            "replacement_requested_at": null,
+            "replacement_request_id": null,
+            "approved_by": "00000000-0000-4000-8000-000000000004",
+            "revoked_at": null
+          },
+          "request_id": "00000000-0000-4000-8000-000000000806"
+        }
+      }
+    },
+    {
+      "label": "Bind a FULL native login to the approved phone",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/auth/login",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "login": "asha.demo",
+          "password": "@synthetic_password",
+          "channel": "NATIVE",
+          "device_id": "00000000-0000-4000-8000-000000000003"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "access_token": "@full_access",
+            "refresh_token": "@full_refresh",
+            "expires_in": 900,
+            "scope": "FULL",
+            "user": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Asha Demo",
+              "login": "asha.demo",
+              "role": "EMPLOYEE",
+              "outlet_id": "00000000-0000-4000-8000-000000000002",
+              "active": true,
+              "mfa_enrolled": false,
+              "password_set": true
+            }
+          },
+          "request_id": "00000000-0000-4000-8000-000000000807"
+        }
+      }
+    },
+    {
+      "label": "Read initial OUT state and assigned outlet",
+      "actor": "employee",
+      "request": {
+        "method": "GET",
+        "path": "/me/state",
+        "headers": {
+          "Authorization": "Bearer @full_access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "employee_id": "00000000-0000-4000-8000-000000000001",
+            "state": "OUT",
+            "state_version": 0,
+            "projection_version": 0,
+            "open_session": null,
+            "last_event": null,
+            "review_count": 0,
+            "outlet": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "code": "LEARN01",
+              "name": "Learning Counter",
+              "timezone": "Asia/Kolkata",
+              "active": true,
+              "policy_version": 0
+            },
+            "server_time": "2026-11-28T04:29:59.000Z"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000808"
+        }
+      }
+    },
+    {
+      "label": "Employee chooses IN and scans the outlet's live QR, then requests the matching challenge",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/attendance/challenges",
+        "headers": {
+          "Authorization": "Bearer @full_access",
+          "X-Device-Id": "00000000-0000-4000-8000-000000000003",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "outlet_id": "00000000-0000-4000-8000-000000000002",
+          "intent": "IN",
+          "expected_state_version": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "challenge_id": "00000000-0000-4000-8000-000000000011",
+            "nonce": "@in_challenge_nonce",
+            "expires_at": "2026-11-28T04:31:01.000Z",
+            "server_time": "2026-11-28T04:30:01.000Z",
+            "expected_state_version": 0,
+            "state": "OUT"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000809"
+        }
+      }
+    },
+    {
+      "label": "Sign the exact IN body and submit",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/attendance/punches",
+        "headers": {
+          "Authorization": "Bearer @full_access",
+          "X-Device-Id": "00000000-0000-4000-8000-000000000003",
+          "X-Device-Signature": "@in_signature",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "outlet_id": "00000000-0000-4000-8000-000000000002",
+          "intent": "IN",
+          "expected_state_version": 0,
+          "idempotency_key": "00000000-0000-4000-8000-000000000013",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "challenge_id": "00000000-0000-4000-8000-000000000011",
+          "nonce": "@in_challenge_nonce",
+          "qr_token": "@in_scanned_qr",
+          "captured_at": "2026-11-28T04:30:01.000Z"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "disposition": "ACCEPTED",
+            "event_id": "00000000-0000-4000-8000-000000000015",
+            "effective_at": "2026-11-28T04:30:02.000Z",
+            "state": "IN",
+            "state_version": 1,
+            "projection_version": 1
+          },
+          "request_id": "00000000-0000-4000-8000-000000000810"
+        }
+      }
+    },
+    {
+      "label": "After the morning access token expires, rotate the native refresh before OUT",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/auth/refresh",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "channel": "NATIVE",
+          "refresh_token": "@full_refresh"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "access_token": "@out_access",
+            "refresh_token": "@out_refresh",
+            "expires_in": 900,
+            "scope": "FULL",
+            "user": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Asha Demo",
+              "login": "asha.demo",
+              "role": "EMPLOYEE",
+              "outlet_id": "00000000-0000-4000-8000-000000000002",
+              "active": true,
+              "mfa_enrolled": false,
+              "password_set": true
+            }
+          },
+          "request_id": "00000000-0000-4000-8000-000000000816"
+        }
+      }
+    },
+    {
+      "label": "Later, read IN and the open session",
+      "actor": "employee",
+      "request": {
+        "method": "GET",
+        "path": "/me/state",
+        "headers": {
+          "Authorization": "Bearer @out_access"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "employee_id": "00000000-0000-4000-8000-000000000001",
+            "state": "IN",
+            "state_version": 1,
+            "projection_version": 1,
+            "open_session": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "outlet_id": "00000000-0000-4000-8000-000000000002",
+              "starts_at": "2026-11-28T04:30:02.000Z",
+              "ends_at": null,
+              "duration_seconds": null,
+              "review_status": "INCOMPLETE"
+            },
+            "last_event": {
+              "id": "00000000-0000-4000-8000-000000000015",
+              "employee_id": "00000000-0000-4000-8000-000000000001",
+              "outlet_id": "00000000-0000-4000-8000-000000000002",
+              "intent": "IN",
+              "source": "APP",
+              "effective_at": "2026-11-28T04:30:02.000Z",
+              "captured_at": "2026-11-28T04:30:01.000Z",
+              "received_at": "2026-11-28T04:30:02.000Z",
+              "disposition": "ACCEPTED"
+            },
+            "review_count": 0,
+            "outlet": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "code": "LEARN01",
+              "name": "Learning Counter",
+              "timezone": "Asia/Kolkata",
+              "active": true,
+              "policy_version": 0
+            },
+            "server_time": "2026-11-28T12:29:59.000Z"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000811"
+        }
+      }
+    },
+    {
+      "label": "Employee chooses OUT with a fresh outlet QR and challenge",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/attendance/challenges",
+        "headers": {
+          "Authorization": "Bearer @out_access",
+          "X-Device-Id": "00000000-0000-4000-8000-000000000003",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "outlet_id": "00000000-0000-4000-8000-000000000002",
+          "intent": "OUT",
+          "expected_state_version": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "challenge_id": "00000000-0000-4000-8000-000000000012",
+            "nonce": "@out_challenge_nonce",
+            "expires_at": "2026-11-28T12:31:01.000Z",
+            "server_time": "2026-11-28T12:30:01.000Z",
+            "expected_state_version": 1,
+            "state": "IN"
+          },
+          "request_id": "00000000-0000-4000-8000-000000000812"
+        }
+      }
+    },
+    {
+      "label": "Sign the exact OUT body with its new key and proof",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/attendance/punches",
+        "headers": {
+          "Authorization": "Bearer @out_access",
+          "X-Device-Id": "00000000-0000-4000-8000-000000000003",
+          "X-Device-Signature": "@out_signature",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "outlet_id": "00000000-0000-4000-8000-000000000002",
+          "intent": "OUT",
+          "expected_state_version": 1,
+          "idempotency_key": "00000000-0000-4000-8000-000000000014",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "challenge_id": "00000000-0000-4000-8000-000000000012",
+          "nonce": "@out_challenge_nonce",
+          "qr_token": "@out_scanned_qr",
+          "captured_at": "2026-11-28T12:30:01.000Z"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "disposition": "ACCEPTED",
+            "event_id": "00000000-0000-4000-8000-000000000016",
+            "effective_at": "2026-11-28T12:30:02.000Z",
+            "state": "OUT",
+            "state_version": 2,
+            "projection_version": 2
+          },
+          "request_id": "00000000-0000-4000-8000-000000000813"
+        }
+      }
+    },
+    {
+      "label": "Read the current outlet-local month history",
+      "actor": "employee",
+      "request": {
+        "method": "GET",
+        "path": "/me/attendance",
+        "headers": {
+          "Authorization": "Bearer @out_access"
+        },
+        "query": {
+          "month": "2026-11"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "month": "2026-11",
+            "timezone": "Asia/Kolkata",
+            "projection_version": 2,
+            "items": [
+              {
+                "id": "00000000-0000-4000-8000-000000000015",
+                "employee_id": "00000000-0000-4000-8000-000000000001",
+                "outlet_id": "00000000-0000-4000-8000-000000000002",
+                "intent": "IN",
+                "source": "APP",
+                "effective_at": "2026-11-28T04:30:02.000Z",
+                "captured_at": "2026-11-28T04:30:01.000Z",
+                "received_at": "2026-11-28T04:30:02.000Z",
+                "disposition": "ACCEPTED"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000016",
+                "employee_id": "00000000-0000-4000-8000-000000000001",
+                "outlet_id": "00000000-0000-4000-8000-000000000002",
+                "intent": "OUT",
+                "source": "APP",
+                "effective_at": "2026-11-28T12:30:02.000Z",
+                "captured_at": "2026-11-28T12:30:01.000Z",
+                "received_at": "2026-11-28T12:30:02.000Z",
+                "disposition": "ACCEPTED"
+              }
+            ],
+            "sessions": [
+              {
+                "id": "00000000-0000-4000-8000-000000000017",
+                "outlet_id": "00000000-0000-4000-8000-000000000002",
+                "starts_at": "2026-11-28T04:30:02.000Z",
+                "ends_at": "2026-11-28T12:30:02.000Z",
+                "duration_seconds": 28800,
+                "review_status": "REVIEWED"
+              }
+            ],
+            "next_cursor": null
+          },
+          "request_id": "00000000-0000-4000-8000-000000000814"
+        }
+      }
+    },
+    {
+      "label": "Optional lost-response rehearsal: replay the original frozen IN bytes and signature",
+      "actor": "employee",
+      "request": {
+        "method": "POST",
+        "path": "/attendance/punches",
+        "headers": {
+          "Authorization": "Bearer @out_access",
+          "X-Device-Id": "00000000-0000-4000-8000-000000000003",
+          "X-Device-Signature": "@in_signature",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "outlet_id": "00000000-0000-4000-8000-000000000002",
+          "intent": "IN",
+          "expected_state_version": 0,
+          "idempotency_key": "00000000-0000-4000-8000-000000000013",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "challenge_id": "00000000-0000-4000-8000-000000000011",
+          "nonce": "@in_challenge_nonce",
+          "qr_token": "@in_scanned_qr",
+          "captured_at": "2026-11-28T04:30:01.000Z"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "disposition": "ACCEPTED",
+            "event_id": "00000000-0000-4000-8000-000000000015",
+            "effective_at": "2026-11-28T04:30:02.000Z",
+            "state": "IN",
+            "state_version": 1,
+            "projection_version": 1
+          },
+          "request_id": "00000000-0000-4000-8000-000000000810"
+        }
+      }
+    }
+  ]
+}

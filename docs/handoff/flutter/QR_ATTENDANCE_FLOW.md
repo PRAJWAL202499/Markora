@@ -1,0 +1,26 @@
+# Scan and record QR attendance
+
+A paired outlet display displays **ATT2.<outlet UUID>.<key ID>.<interval>.<MAC>**. The interval is floor(server Unix seconds / 30). At the boundary the screen fetches a new shared QR. Express checks QR syntax, outlet, key validity, HMAC and the current or previous interval. The APK needs no QR signing key. One current display QR serves multiple employees, and scanning or submitting a punch leaves the QR available to others. Display pairing uses a separate credential and belongs to the owner.
+
+## Implement the request sequence
+
+1. Confirm the employee has a **FULL** NATIVE session for the approved phone. **GET /me/state** with its Bearer. Render state, current outlet, status and version. A new employee starts **OUT**, version **0**. Show the employee a deliberate IN or OUT choice. You can guide the choice using the displayed state, but never silently invert or resubmit intent.
+2. Scan a fresh QR at the assigned outlet. Keep the exact scanner text. A quick local format and outlet check can improve feedback. Express makes the signing, freshness and membership decision. If the code appears unusable, ask for a fresh scan under the current outlet display. Requesting a challenge and scanning may be close together. The backend receives the QR at punch time.
+3. **POST /attendance/challenges** with **Authorization: Bearer**, **X-Device-Id**, and JSON **{outlet_id,intent,expected_state_version}**. The server binds the challenge to the employee, device, outlet, intent and locked state version for **60 seconds**. Read **challenge_id**, **nonce**, **expires_at**, **server_time**, **expected_state_version**, **state**. A conflicting result calls for a fresh state read and user choice.
+4. Allocate one lowercase UUID **idempotency_key** for this action. Build the punch JSON with the prior three fields plus **device_id**, **challenge_id**, **nonce**, **idempotency_key**, **qr_token**, **captured_at**. Use a UTC ISO timestamp for captured_at. Serialize the object once to UTF-8. Sign the ATT2-APP message over the SHA-256 of those exact bytes. Persist the bytes, signature and device ID privately with the pending request before sending. [Signing steps and fixture](SIGNING_AND_TEST_VECTORS.md)
+5. **POST /attendance/punches** with the same Bearer type and device header, **X-Device-Signature**, and **Content-Type: application/json**. Send the frozen bytes directly. HTTP **201** with **disposition: ACCEPTED**, **event_id**, **effective_at**, **state**, **state_version** and **projection_version** is the accepted result. Render the server's effective time. The phone captured_at is diagnostic. If the send outcome is uncertain, follow the exact retry rules.
+6. Fetch **GET /me/attendance?month=YYYY-MM** for the outlet-local month and page with the response cursor. Use the same month and limit for subsequent pages. Deduplicate session IDs across pages. A correction may invalidate a cursor. Restart at the first page in that case. Old detail may no longer be retained.
+
+## Synthetic journey · Asha Demo
+
+The companion JSON is an illustrative sequence of requests and full responses. In a real test, the owner supplies a disposable employee named Asha Demo and a paired test outlet. Resolve the labeled placeholders using the live runtime, and use that environment's values and time. The listed times and IDs demonstrate the contract and are not a replay fixture.
+
+| Stage | What Asha or the test client does | Expected observable result |
+| --- | --- | --- |
+| Activate and login | Open the private activation link and set a password. Login NATIVE without device_id. | 200 **PASSWORD_SET**, then 200 with **BOOTSTRAP** and native refresh token. |
+| Register and approve | Generate a new P-256 key and UUID, register the PEM public key, and wait for owner approval. Read that device status and log in with its ID. | Registration 201 **PENDING**, then device **ACTIVE**. The new session is **FULL**. |
+| Scan and mark IN | Read **OUT/version 0**, choose IN, scan the shared QR, request an IN challenge and sign/send the body. | 201 **IN/version 1** with one event ID. GET /me/state now has an open session. A second employee can use the same shared QR independently during its accepted window. |
+| Mark OUT later | Refresh the NATIVE session when needed. Read **IN/version 1**, choose OUT, scan a fresh shared QR and obtain a new OUT challenge. Use a new idempotency key and sign the new bytes. | 201 **OUT/version 2**, open session cleared. The IN event and OUT event are distinct. |
+| Check history and recover one retry | Read the month in the outlet timezone and compare both event IDs and one closed interval. Retry the original IN bytes with current same-device authorization while its receipt is retained. | History shows two events and one session. The retry returns the original 201 result and JSON request_id with a fresh X-Request-Id. The current state remains OUT. |
+
+The versions illustrate a newly created employee without concurrent corrections. Read the server values after each acceptance. A cached result or a replay can report the old action's version, so use **GET /me/state** when you need the current status. [Synthetic request and response sequence](examples/synthetic-journey.json) · [Retry guide](ERROR_HANDLING.md)

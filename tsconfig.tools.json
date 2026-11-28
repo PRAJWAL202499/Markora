@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "types": ["node", "vite/client", "vitest/globals"], "lib": ["ES2022", "DOM", "DOM.Iterable"], "jsx": "react-jsx" },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts", "tests/**/*.tsx", "vitest*.config.ts", "apps/api/src/types/**/*.d.ts"]
+}

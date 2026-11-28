@@ -1,0 +1,185 @@
+Enterprise Biometric Attendance System: Architecture
+Version 1.0 · 16 November 2026 · Scope: 300+ employees, multiple outlets, free-tier hosting
+1. Goals and constraints
+• One central backend and one database serve every outlet, the mobile app, the fingerprint hardware, the admin website and the QR display page.
+• Employees can punch IN and OUT many times a day. Every punch is stored with a timestamp.
+• A punch can come from the mobile app (rotating QR, geofence, selfie) or from fingerprint hardware (R307 + ESP32). Both must stay consistent: no duplicates, no double IN.
+• Outlet admins can view every outlet but change only their own. Outlet creation and geofence setup belong to a super admin.
+• Everything must run on free services for about 300 users and stay reasonably robust.
+• Cheating with a different phone, a forwarded QR or a fake location must be hard.
+2. Changes from the first plan, and why
+1.  A QR cannot be hidden from Google Lens [Certain]. Any camera decodes any QR. Instead, the QR is a short-lived signed token. It is not a URL, so a generic scanner shows only opaque text, and a forwarded photo expires within about a minute.
+2.  IP address is not an identity check [Certain]. All staff in an office share one public IP, and mobile IPs rotate. Identity is checked with device binding (a per-phone keypair) plus a selfie.
+3.  GPS geofencing is spoofable [Certain]. It stays as a secondary signal. The fresh QR is the proof that the person is physically at the outlet.
+4.  One punches table with an outlet_id column, not a table per outlet [Likely]. Per-outlet tables multiply every migration and force UNIONs for cross-outlet graphs. Outlet separation is enforced in the API.
+5.  A super_admin role creates outlets and geofences. Otherwise any outlet admin could create outlets.
+6.  Free and robust conflict. Free tiers have no SLA. If attendance feeds payroll, pay for an always-on API instance (about $7/month on Render).
+3. System overview
+ Employee phone (Flutter app) --+
+                                |
+ QR display page (browser) -----+--> Express API (Render) --> Postgres (Supabase)
+                                |           |    |                 |
+ Admin / Super admin web -------+           |    +--> Storage (selfie thumbnails)
+   (React on Cloudflare Pages)              |
+                                            +--> FCM push to apps
+ ESP32 + R307 (per outlet) -----------------+
+
+ GitHub Actions (cron) --> auto-close job, nightly pg_dump --> encrypted --> Dropbox
+ UptimeRobot --> pings /healthz every 5 min
+The API is the only component that decides whether a punch is valid. The app, the ESP32 and the display only send requests and show results.
+4. Technology and free services
+• API: Node.js + Express on a Render free web service. It sleeps after about 15 minutes without traffic and takes about a minute to wake. A 5-minute UptimeRobot ping to /healthz keeps it awake. One always-on service is about 720 hours, inside the 750 free hours [Likely]. Verify current limits before deployment.
+• Database: Supabase Postgres (about 500 MB free). Free projects pause after inactivity, and daily traffic prevents that. Connect through the pooler connection string. Do not use Render's free Postgres, because it expires. Neon is the alternative (it scales to zero instead of pausing).
+• Selfie storage: Supabase Storage (about 1 GB free). Cloudflare R2 is the alternative.
+• Web (admin, super admin, QR display): React (Vite) as static files on Cloudflare Pages. Vercel's free tier forbids commercial use, so avoid it.
+• Mobile app: Flutter. Android APK can be distributed free. Publishing to iPhones needs a paid Apple developer account, so confirm what phones employees use before committing [Likely].
+• Push notifications: Firebase Cloud Messaging.
+• Maps for geofence setup: Leaflet + OpenStreetMap.
+• Scheduled jobs and backups: GitHub Actions cron (private repository).
+• Backup destination: Dropbox (free 2 GB) through the Dropbox API with a refresh token.
+• Monitoring: UptimeRobot, plus a backup-status panel in the super admin dashboard.
+5. Roles and permissions
+• Employee: view own state and own yearly log, punch from the app, request a device change.
+• Outlet admin: read every outlet (graphs, punches, flags). Write only inside their own outlet: employees, fingerprint mapping, flags, phone unbinding, correction punches, exports.
+• Super admin: everything an outlet admin can do, for all outlets, plus outlets and geofences, admin accounts, displays, ESP32 devices, secret rotation, global settings, audit log and system status.
+Rule enforced in API middleware: the JWT carries role and outlet_id. Any read of another outlet is allowed for admins. Any write requires that the resource's outlet_id equals the token's outlet_id, except for super_admin.
+Supabase pitfall: turn on row-level security with no policies on every table, so the public Supabase REST API cannot expose data. The Express server connects with its own credentials, so it does not depend on those policies [Likely]. Authorization stays in the API.
+6. Data model (Postgres)
+• outlets: id, code, name, lat, lng, radius_m, timezone, work_start, work_end, qr_secret (encrypted), active.
+• users: id, name, login (email or phone), password_hash, role (employee, admin, super_admin), outlet_id, fingerprint_slot (nullable), face_reference_embedding (encrypted), active.
+• devices: id, user_id, public_key, label, status (pending, active, revoked), approved_by, created_at. One active device per user.
+• displays: id, outlet_id, token_hash, status, last_seen, pairing_code, pairing_expires_at.
+• hw_devices: id, outlet_id, secret (encrypted), last_seen, firmware_version, status.
+• punches: id, user_id, outlet_id, type (IN, OUT), source (APP, HW, ADMIN), ts_server, ts_device (nullable), device_id, hw_device_id, lat, lng, gps_accuracy_m, selfie_url, face_score, liveness_ok, idem_key (UNIQUE), corrects_punch_id (nullable), voided_at (nullable).
+• flags: id, punch_id, type (LOW_FACE_MATCH, GEOFENCE, MOCK_LOCATION, NEW_DEVICE, AUTO_CLOSED, CLOCK_SKEW), status (open, resolved), resolved_by, note.
+• audit_log: id, actor_id, action, target, before, after, ts. Append-only.
+• backup_runs: id, started_at, finished_at, status, size_bytes, dropbox_path.
+• settings: key, value (QR lifetime, geofence tolerance, selfie retention days, face score threshold).
+Indexes: (user_id, ts_server DESC) for current state and the year log, (outlet_id, ts_server) for the day graph, and UNIQUE on idem_key.
+Corrections never edit rows. An admin adds a punch with source ADMIN and a reason, or voids a wrong punch. Both are logged in audit_log.
+7. Punch flow (mobile app)
+1.  The employee opens the app. It calls GET /me/state and shows IN or OUT.
+2.  The employee taps Scan and scans the QR on the outlet display.
+3.  The app calls GET /punch/challenge and gets a one-time nonce valid for 60 seconds.
+4.  The app runs the selfie step: a random liveness prompt (blink or turn head), then an on-device face match against the reference embedding.
+5.  The app signs nonce, QR, punch type and timestamp with the private key held in Android Keystore or iOS Keychain, then sends POST /punch with: QR string, GPS and accuracy, mock-location flag, selfie thumbnail (about 160 px), face score, signature and idempotency key.
+6.  The server validates in this order and rejects at the first failure:
+    1.  JWT valid and user active.
+    2.  Device signature valid for the user's single active device.
+    3.  QR MAC valid and fresh (section 8).
+    4.  GPS inside radius_m plus tolerance, accuracy under about 50 m, and no mock flag.
+    5.  State machine (section 11): the punch type must follow the last punch.
+7.  If valid, it inserts the punch. A low face score or failed liveness does not block the punch, because lighting problems would lock out honest staff. The punch is saved and a flag is raised for the admin.
+8.  The server answers with the new state, and the app updates its log.
+Hard rejections: bad QR, bad signature, geofence failure, state conflict. Soft flags: low face score, odd GPS accuracy, clock skew.
+8. QR system and display page
+8.1 Token
+• t = floor(server_unix_time / 30).
+• mac = first 16 bytes of HMAC-SHA256(outlet_secret, outlet_code + a dot + t).
+• QR text: ATT1.outlet_code.t.base64url(mac). It is plain text, not a link, so scanners other than the app show nothing useful.
+• Worked trace: at unix time 1763300415, t = floor(1763300415 / 30) = 58776680. The server accepts a token while (t_now - t) is 0 or 1, so a QR works for at most about 60 seconds after it first appears.
+• The outlet secret never leaves the server. The display asks the server for each QR.
+8.2 Display page (/display)
+A web page that runs on any device with a browser: a spare Android phone or tablet, a PC, or a TV browser.
+• Pairing: the super admin creates a display for an outlet in the dashboard and gets a 6-digit code, valid 10 minutes. On the display device, open /display and enter the code. POST /display/pair returns a long-lived display token stored in that browser. There is no admin login on the display.
+• Loop: GET /display/qr every 30 seconds (aligned to expires_at) returns the QR text and expires_at. The page renders a large QR on a white background.
+• Screen content: QR (at least 300 px, error correction M), countdown ring, outlet name, server clock, green or red connection dot. No employee names.
+• Offline: after two failed fetches the page shows Offline and never a stale QR.
+• One session per outlet: pairing a new display invalidates the old token. A stolen token used elsewhere kicks the real display off, and its missing heartbeat shows on the super admin dashboard.
+• Kiosk setup: fullscreen, the browser Screen Wake Lock API to keep the screen on, Android screen pinning on tablets, and a fixed charger. If browser data is cleared, pair again.
+8.3 ESP32 variant (later)
+The ESP32 can compute the QR itself from a secret in its flash and NTP time, and show it on a small TFT. This works with a flaky link but needs flash encryption and firmware work. In that variant the server accepts t within plus or minus 1 to allow clock skew.
+9. Anti-proxy measures
+• Device binding: each employee has one active phone. The first login generates a keypair on the phone and registers the public key. A new phone creates a pending device and the admin approves it. Logging in as someone else on another phone fails the signature check.
+• Selfie and liveness: ML Kit for face detection and a random liveness prompt, with an on-device embedding compared against the stored reference. Server-side matching is too heavy for free compute [Likely].
+• App integrity: Play Integrity API to detect rooted or tampered apps [Likely], because on-device matching trusts the client.
+• Geofence: a secondary signal, backed by the live QR.
+• Residual risk: a friend relaying the live QR by video call is still possible. Selfie, device binding and admin review make it costly. No system is fraud-proof [Certain].
+10. Fingerprint hardware (R307 + ESP32)
+• The R307 matches fingerprints on the sensor and returns a slot ID to the ESP32. Check the module's template capacity against the outlet's headcount (about 1000 for R307 [Likely]).
+• The ESP32 sends POST /hw/punch with hw_device_id, slot, nonce, ts_device and idem_key over HTTPS, signed with HMAC using a per-device secret. The server maps slot to employee.
+• Direction: a fingerprint has no direction, so the server toggles IN or OUT from the last punch. The OLED shows IN 09:02 or OUT 13:10 so a mistake is visible immediately.
+• Offline queue: punches are stored in flash and retried with the same idempotency key. This is required because free hosting cold-starts and Wi-Fi drops. Queued punches carry ts_device and are flagged if it differs much from server time.
+• Enrollment: done by an admin at the device. The slot is then mapped to the employee in the dashboard.
+• Heartbeat: POST /hw/heartbeat every few minutes so the super admin sees the device status.
+• The fingerprint reader is also the fallback when the QR display or the phone fails.
+11. Synchronisation and duplicate prevention
+• The server is the single source of truth. Current state is the employee's last non-voided punch.
+• Every insert runs in one transaction that first takes pg_advisory_xact_lock(user_id), reads the last punch, and rejects IN after IN or OUT after OUT with HTTP 409 (for example: already IN at 09:02 via fingerprint).
+• If the app and the fingerprint reader race, one wins and the other gets the 409.
+• The UNIQUE idem_key makes retries safe: a repeated request returns the original result.
+• The app calls GET /me/state on open and before each punch. After a hardware punch the server sends an FCM push so an open app refreshes. This gives synchronisation without websockets.
+• At 23:55 local time an auto-close job inserts an OUT for open sessions and raises an AUTO_CLOSED flag for the admin.
+12. Admin dashboard (outlet admin)
+• Today: an outlet picker that defaults to the admin's own outlet. Other outlets open read-only, with write controls hidden in the UI and blocked by the API.
+• Graphs:
+    ◦ A timeline in which each employee has a bar for every stretch between IN and OUT.
+    ◦ An hourly headcount line.
+    ◦ Summary cards: present, absent, currently out, late.
+• Employee page: all punches of a day with source (APP or HW), selfie thumbnail and match score, plus the monthly view.
+• Flags queue: low face match, geofence issues, new-phone requests, auto-closed sessions. The admin approves or rejects each one.
+• Own outlet only: add or deactivate employees, map fingerprint slots, unbind a phone, add a correction punch with a reason, export a monthly CSV.
+13. Super admin dashboard
+• All admin features across every outlet.
+• Outlets: create an outlet, draw its geofence as a circle on an OpenStreetMap, set radius, timezone and working hours.
+• Admins: create or disable admin accounts and assign them to outlets.
+• Displays: register a display, generate a pairing code, revoke tokens, see heartbeat.
+• ESP32 devices: register a device (ID and secret shown once), rotate secrets, see last seen and firmware version.
+• System: audit log viewer, last backup status (red banner if older than about 26 hours), storage usage, and global settings (QR lifetime, geofence tolerance, face threshold, selfie retention).
+14. Mobile app (employee)
+• Screens: login and device registration, home (current state and last punch time), scan QR and selfie, yearly log, device change request.
+• The yearly log is fetched month by month and cached in local SQLite. Roughly 2,200 rows per employee per year is small. The server remains the truth, and the cache refreshes on open.
+• The app cannot queue punches offline, because the QR expires. If there is no internet at the outlet, use the fingerprint reader or an admin correction.
+15. API surface
+• Auth: POST /auth/login, POST /auth/device/register, POST /auth/device/rebind-request.
+• Employee: GET /me/state, GET /me/log?month=YYYY-MM, GET /punch/challenge, POST /punch.
+• Hardware: POST /hw/punch, POST /hw/heartbeat.
+• Display: POST /display/pair, GET /display/qr, POST /display/heartbeat.
+• Admin: GET /admin/outlets/:id/day?date=, GET /admin/outlets/:id/employees, POST /admin/employees, POST /admin/corrections, GET /admin/flags, POST /admin/flags/:id/resolve, POST /admin/devices/:id/approve, POST /admin/devices/:id/unbind, GET /admin/export.
+• Super admin: POST /super/outlets, PATCH /super/outlets/:id/geofence, POST /super/admins, POST /super/displays, POST /super/hw-devices, POST /super/secrets/rotate, GET /super/system-status, GET /super/audit.
+• Jobs (secret header): POST /jobs/auto-close, POST /jobs/purge-selfies.
+• Health: GET /healthz.
+16. Security and privacy
+• HTTPS everywhere. Passwords hashed with argon2 or bcrypt. Short-lived JWTs (about 15 minutes) with refresh tokens.
+• Rate limiting and helmet on the API. Strict input validation.
+• Outlet secrets, ESP32 secrets and face embeddings are encrypted at rest with a master key held in environment secrets.
+• Audit log for every admin action. Correction punches instead of edits.
+• Fingerprints are matched inside the sensor, and templates are never sent to the server. Face data is limited to an embedding and short-lived thumbnails.
+• Fingerprints and faces are sensitive personal data under India's DPDP Act [Likely]. Get written employee consent, document the purpose and retention, support deletion when an employee leaves, and have the policy reviewed.
+17. Backups and retention
+• Order of nightly jobs (IST): 23:55 auto-close, then 00:15 backup, so the day is complete.
+• Backup job (GitHub Actions): run pg_dump through the Supabase pooler connection, compress it, encrypt it with age (the private key stays offline with the owner), upload to Dropbox with the API, then record the result in backup_runs.
+• Two files per night: a full compressed dump (the real restore point) and a per-outlet CSV of that day for humans. A day-only copy cannot restore the system on its own.
+• Retention in Dropbox: last 14 daily dumps plus 12 monthly dumps. The dump size is a guess for now [Guessing], likely tens of MB. The job logs the size so you can adjust.
+• Selfies are not backed up. They are deleted after 14 days by /jobs/purge-selfies.
+• GitHub may delay scheduled runs and may disable them in inactive public repositories [Likely]. Use a private repo, keep a manual workflow_dispatch trigger, and rely on the dashboard's backup-age banner.
+• Test a restore once before going live.
+18. Capacity estimate [Likely, own arithmetic]
+• Punches: 300 employees × about 6 punches × 365 days ≈ 660,000 rows a year. With indexes that is about 100-150 MB, so the 500 MB database lasts about 3 years.
+• Selfies: about 6 KB × 1,800 a day ≈ 11 MB a day. Keeping 14 days is about 150 MB of 1 GB.
+• Traffic: a few thousand requests a day, far inside free limits.
+19. Failure modes
+• API asleep or cold start: UptimeRobot ping, app retry with backoff, ESP32 queue with idempotency keys.
+• Database paused or full: daily traffic prevents pausing. Alert at 80% usage in the super admin dashboard.
+• QR display offline: it shows Offline. Staff use the fingerprint reader. Admins add corrections.
+• No internet at an outlet: the app cannot punch. The ESP32 queues. Use the fingerprint reader or a correction.
+• Phone lost or replaced: the admin revokes the device and approves the new one.
+• Forgotten OUT: auto-close at 23:55 raises a flag. The admin fixes it.
+• ESP32 clock wrong: NTP sync, plus a server check that flags CLOCK_SKEW.
+• Backup job fails: red banner after about 26 hours.
+• Duplicate request: idempotency key plus the state machine.
+20. Build order
+1.  Backend core: auth, outlets, users, punches with the advisory-lock state machine, and a concurrency test with the app and hardware racing.
+2.  QR service and display page with pairing.
+3.  Mobile app: login, device binding, QR scan, GPS, punch, yearly log.
+4.  Selfie liveness, face matching, flags, Play Integrity.
+5.  Admin dashboard: day graphs, flags, employee management, corrections.
+6.  ESP32 + R307 firmware with signing and the offline queue.
+7.  Super admin dashboard, backups to Dropbox, monitoring.
+8.  Pilot at one outlet for about two weeks next to the current system, then roll out.
+21. Known limits
+• The free tier has no SLA. An always-on API instance is the first upgrade.
+• iPhone distribution is not free, so confirm which phones employees use.
+• On-device face matching is trustworthy only as far as the app is untampered.
+• Relay cheating by video call cannot be fully stopped.
+• Free-tier limits change. Verify Render, Supabase, Dropbox and GitHub limits right before launch.

@@ -1,0 +1,14 @@
+# Private/operator/test/reference inputs must never be uploaded for deployment.
+.env
+.env.*
+!.env.example
+.private/
+.test-postgres/
+.npm-cache/
+.git/
+reference/
+test-results/
+coverage/
+*.log
+# Migrations and operator utilities stay outside the Function trace.
+# Source/build files required by npm run build remain available.

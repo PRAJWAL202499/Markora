@@ -1,0 +1,36 @@
+name: Markora staging archive
+on:
+  schedule:
+    - cron: '45 19 * * *' # next-day 01:15 IST; execution can be delayed
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Optional existing failed/uncertain run UUID to resume with identical max_dates=10'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: markora-staging-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    # Repository variable is an explicit owner-controlled activation gate.
+    if: vars.MARKORA_STAGING_ARCHIVE_ENABLED == 'true'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Invoke existing protected archive endpoint
+        run: node scripts/invoke-archive.mjs
+        env:
+          MARKORA_STAGING_ORIGIN: ${{ vars.MARKORA_STAGING_ORIGIN }}
+          JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          MARKORA_ARCHIVE_RUN_ID: ${{ inputs.run_id }}
+          MARKORA_RUN_IDENTITY: ${{ github.repository }}:${{ github.run_id }}
+      # A scheduled archive never invokes apply-retention or enables production purge.

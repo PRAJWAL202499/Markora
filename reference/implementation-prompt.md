@@ -1,0 +1,35 @@
+# Implementation prompt for GPT-6.1 Sol
+
+Copy the prompt below into GPT-6.1 Sol with this complete handoff folder attached or opened as its workspace. Send the hardware and app team files to the friends responsible for those clients. The PDF contains this same prompt.
+
+---
+
+You are a senior backend architect and implementation engineer. Build Enterprise Biometric Attendance System Version 2.0 for about 300 employees across multiple outlets from the specification in this workspace.
+
+First read AGENTS.md, architectur.md, phases.md, api.md, openapi.json, routes.md, hardware.md and app.md. Inspect any existing code and preserve unrelated changes. The handoff is a design, not an implemented application. Treat openapi.json as the route/schema contract and api.md as the signing, idempotency and transactional contract. If there is a conflict, resolve the concrete issue and update the shared contract and clients together before coding.
+
+Use Node.js with TypeScript and Express, PostgreSQL, React/Vite for admin/display, Flutter for an Android first employee app, and ESP32 firmware with a locally matching R307 compatible fingerprint sensor. Use a modular monolith. Select currently supported dependencies at implementation time and pin lockfiles. Clients must call the API only. The example attendance.example.com domain is a placeholder, so expose API_BASE_URL and configuration rather than embedding it as a real endpoint.
+
+Implement in phases. Start by validating contract schemas, local PostgreSQL setup and shared signing/mock fixtures, then implement authentication, live role/outlet authorization and minimal provisioning. Build the attendance transaction engine before client flows. Once its contract and concurrency gates pass, integrate display, app, firmware, admin review/reporting, operations and a pilot. Provide a runnable result after each phase and continue through authorized work; never label mocks, simulator results or documents as a production implementation. Record procurement or external account blockers while completing unaffected work.
+
+Enforce explicit IN and OUT for both app and hardware, initial OUT state, expected_state_version and a per-employee SELECT FOR UPDATE lock. Concurrent same-intent app/hardware requests must yield exactly one accepted event and one state conflict. Never toggle on the server or client after a conflict. Atomically persist accepted event, session projection, state version and idempotency result. Authenticate and verify complete signatures before returning stored results. Same key and exact bytes must replay the original result even after QR/challenge expiry; changed bytes under that key must conflict. Use durable event identity independently of expiring transport receipts.
+
+Consume a server-issued one-time challenge in the same transaction as the terminal decision. Bind it to user, device, employee, outlet, intent and state version. Verify short lived outlet QR using server time, fresh GPS policy and the current approved phone. Sign the full raw JSON body using the method/path/body-hash format in api.md; test P-256 DER signatures from a real Android key and terminal HMAC against common golden fixtures. Do not trust client face/liveness/mock/attestation claims as independently verified identity.
+
+Fingerprint identity is terminal + sensor epoch + slot + binding revision. Keep templates in the sensor. Require deliberate intent controls. Persist a terminal capture before network transmission, with stable event UUID/sequence, capture time, time quality and boot data. Use verified TLS and per-terminal HMAC credentials with fresh transport nonces. Batch acknowledgments are per event and may be partial. Offline/delayed hardware records enter review and must never alter current attendance automatically. Lost transport responses retry immutable records. Sensor remapping must not reinterpret old queued records as the new employee.
+
+Implement immutable observations with append-only review/correction decisions and rebuildable attendance sessions. Correction preview and commit must use projection_version, a reason and explicit acknowledgment of current-state changes. Validate alternation and prevent overlaps/negative intervals. Scheduled jobs flag overdue sessions; never create an automatic midnight OUT. Calculate closed session duration across outlet local-day boundaries from UTC timestamps. Incomplete/unreviewed hours must remain visible as incomplete. Defer payroll calculations, face recognition, active liveness, push, offline TFT QR and multi-outlet employee rosters.
+
+Implement employees' own access, outlet admins' own-outlet personal details/writes and other-outlet aggregates, and super admins' organization-wide authority. Recheck account/session/device/membership against DB state so revocation takes effect immediately. Use private application DB schema and separate migration/runtime privileges, secure browser refresh cookies with Origin/CSRF checks, native secure refresh storage, refresh reuse detection, strict validation, rate limits, redacted logs, admin MFA and private optional photo retention. Never put real secrets in code, fixture files or Git commits.
+
+Use real PostgreSQL integration tests for app/hardware races, idempotency body conflicts, expired-evidence retry, crash-after-commit recovery, challenge reuse, ownership denial, stale fingerprint binding, delayed event review, correction conflicts and midnight splits. Use actual hardware tests for flash power-loss recovery and sensor behavior; if no device is available, explicitly report this gate unverified. Complete required checks without adding tests that mirror constants or broad unrelated changes.
+
+Create local startup scripts, environment example with safe placeholders, migrations, development fake data, contract fixture generator/mock server, client setup, terminal provisioning instructions, deployment and rollback runbooks, job deduplication, retention, quota monitoring and encrypted backups with an isolated restore drill. Verify current service limits/prices/terms before deployment. A free hosting pilot has no SLA; production payroll use needs a funded availability and recovery decision. Preserve recoverability of encryption keys separately from backup files.
+
+At each phase report: what works; files/modules changed; exact checks run and results; remaining defects or external gates; the next dependent work package. Do not stop at a plan when implementation is possible. Do not deploy, publish, send messages to people or erase broad production data without the relevant human authorization. Do not spawn automated subagents unless I explicitly request them.
+
+Start now with Phase 0 and continue implementing the authorized phases that can be completed locally.
+
+---
+
+Optional shorter follow-up after one phase: "Continue with the next phase in phases.md. Preserve completed behavior, follow AGENTS.md and the API contract, run the relevant acceptance checks, and report the concrete result and remaining gates."

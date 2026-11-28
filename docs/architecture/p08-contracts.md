@@ -1,0 +1,11 @@
+# Markora P08 — coordinated contracts
+
+Revision 0.8.0 preserves all 89 implemented operations and migration head 0007_private_archives. OpenAPI remains the published wire authority. Shared Zod definitions generate the specification and Express validators; routes and wire types now derive from that specification. No application architecture, client application, firmware, historical migration or signing body format is replaced.
+
+The request generator uses input schemas so defaulted job flags/caps remain optional. Named request/response components cover every JSON operation. Browser login's mutually exclusive MFA methods and sensitive MFA's exactly-one-factor rule are explicit. Hardware headers carry exact format constraints; ATT2 signing extensions describe raw bytes/replay. Domain authority, database/cursor/calendar/timeline invariants remain server validation, described in current api.md/app.md/hardware.md rather than inferred from TypeScript types.
+
+P08 tests walk registered Express routes to compare all method/path pairs to OpenAPI. Disposable PostgreSQL tests make anonymous calls to all protected documented routes; preserved suites provide authenticated response validation, outlet/role/CSRF/Origin denial, cryptographic failure mapping, state-lock/race/receipt behavior and migrations/privileges. OpenAPI tests validate references, operation identity, security declarations and response coverage; generated drift checks prevent stale artifacts. This validates the repository's OpenAPI domain; it does not implement a universal OpenAPI validator.
+
+Active test-vectors.json preserves unchanged synthetic body/message/signature bytes. An OpenSSL harness independently reconstructs and checks UTF-8, exact hashes, DER signature/tamper rejection, hardware HMAC, empty GET and truncated ATT2 MAC without importing production signing code. Backend tests separately validate signatures/challenges/nonces/replay/error codes. Physical Flutter/phone/ESP32/R307 acceptance is UNVERIFIED.
+
+P07 local archive/retention evidence is preserved and rechecked in relevant acceptance. Live Dropbox, hosted services/schedules, encrypted full-backup/isolated restore and owner production approval are separate external gates. P09 may start only after P08's local acceptance has passed. No production purge is authorized.

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.test-postgres/
+.npm-cache/
+.vercel/
+.private/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+test-results/
+playwright-report/

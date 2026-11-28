@@ -1,0 +1,33 @@
+name: Markora verification
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+        env:
+          DATABASE_URL: P01_SERVER_ONLY_CANARY_DATABASE
+          SUPABASE_SERVICE_ROLE_KEY: P01_SERVER_ONLY_CANARY_SUPABASE
+          DROPBOX_REFRESH_TOKEN: P01_SERVER_ONLY_CANARY_DROPBOX
+          JWT_SIGNING_KEY_BASE64: P02_SERVER_ONLY_CANARY_JWT
+          APP_ENCRYPTION_KEY_BASE64: P02_SERVER_ONLY_CANARY_ENCRYPTION
+          HW_HMAC_SECRET: P02_SERVER_ONLY_CANARY_HARDWARE
+          QR_SIGNING_SECRET: P02_SERVER_ONLY_CANARY_QR
+      - name: Install disposable PostgreSQL test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql openssl
+      - run: npm run test:integration
+      - run: node scripts/verify-signing.mjs
+      - run: npm run test:smoke

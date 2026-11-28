@@ -1,0 +1,17 @@
+{
+  "authority": "P00 SHA-256 baseline captured on 2026-11-18; reference/ is immutable",
+  "files": {
+    "AGENTS.md": { "bytes": 4547, "sha256": "9f4a0408d7f7d1e89acb51ca305910c0d7dedd98ff2d7019ba75ff2962b3129e" },
+    "api.md": { "bytes": 19050, "sha256": "b6009d05f78e845147c047f6c68051342d3b27e974e3fdda547a656cbb7d03c5" },
+    "app.md": { "bytes": 7403, "sha256": "c6ff3d3150701259ac33f0e910ce01971e504bc8cf5332c13313f78cd1396262" },
+    "architectur.md": { "bytes": 28572, "sha256": "854673f2500ad3edbc8676edf52e8ff9d3d3e5d0b23dadcdd5dde3aea959b030" },
+    "hardware.md": { "bytes": 7187, "sha256": "7eee271f74bb1798f0bdf29f4e966c86c45bd247081929e952e87209ee535bc4" },
+    "implementation-prompt.md": { "bytes": 7016, "sha256": "01846bf785ffb3178048ea72352f5d80a8cb69e2b5ed88c817bbfd05c61b70d0" },
+    "openapi.json": { "bytes": 450546, "sha256": "990815ea75521cbc3ba952559a0996622ddb01c95ec9a23cf25a1288e3ac881e" },
+    "original-architecture.txt": { "bytes": 20161, "sha256": "77b98977fa41fdf5cb0299161bc8db184023045791bf110b6d909ad4ac93d766" },
+    "phases.md": { "bytes": 6660, "sha256": "17b03684847fb154ba0ee372c1e9fb9b0da93eb871e1ad6ed1ebedd483c0fdbe" },
+    "README.md": { "bytes": 3297, "sha256": "dcf07dd6c06290af5ba7a2d5521947f3b6738df070a887750d2e093f184e105f" },
+    "routes.md": { "bytes": 14671, "sha256": "5bc685285eac49ef4a86e3930ecd5ac44145e0c82ffeb510a15a1678e60f95bf" },
+    "test-vectors.json": { "bytes": 4906, "sha256": "493fadc51c7a68f7504fc8e7d146f04170a675f9b5ecdaee5b3d7bec79f93fd1" }
+  }
+}
