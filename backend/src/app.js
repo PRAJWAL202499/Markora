@@ -1,4 +1,5 @@
 import express from 'express';
+import { adminAttendanceRouter } from './admin-attendance.js';
 import { attendanceRouter } from './attendance.js';
 import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
@@ -41,6 +42,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
     app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
     app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
+    app.use('/api/v1', adminAttendanceRouter({ pool, webOrigin, now }));
     app.post('/api/v1/attendance/punch', (req, _res, next) => {
       req.punchReceivedAt = now();
       next();

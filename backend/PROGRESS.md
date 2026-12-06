@@ -1,5 +1,12 @@
 # Backend progress
 
+## A4 stage 1 — scoped corrections, audit and review resolution
+
+- Added scoped attendance, review and audit reads, audited individual corrections, idempotent review resolution and shared missing-checkout detection. Signed next-day IN succeeds after manual resolution even when the prior OUT remains unknown.
+- Files: `migrations/009_attendance_audit.sql`, `src/{admin-attendance,app,attendance,attendance-records}.js`, `test/attendance.integration.js` and this log.
+- On disposable PostgreSQL 18, `npm.cmd test` passed 7/7 and `node --test test/attendance.integration.js` passed 7/7, including tenant/outlet guards, historical corrections, audit mutation rejection and signed A3 punches.
+- Shared API and schema documents are unchanged. Next: bulk attendance preview and confirmation. Hosted migration pending final local verification.
+
 Branch `prajwal`. A1–A3 backend implementation complete. Migrations 001–008 are applied to the configured Supabase database. Real-phone and client-app verification is pending.
 
 ## A3 stage 1 — effective schedules

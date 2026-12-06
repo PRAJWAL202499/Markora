@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { Router } from 'express';
-import { attendanceStateAt, checkInWindowOpen, checkoutGracePeriod, ordinaryCheckInDecision, ordinaryCheckoutOutcome } from './attendance-rules.js';
+import { attendanceStateAt, checkInWindowOpen, ordinaryCheckInDecision, ordinaryCheckoutOutcome } from './attendance-rules.js';
+import { attendanceColumns as output, attendanceWithSchedule as withSchedule, markExpired } from './attendance-records.js';
 import { resolveAttendanceSchedules } from './attendance-schedule.js';
 import { transaction } from './db.js';
 import { lockEmployeeSession, requireMobile } from './employee-session.js';
@@ -9,10 +10,6 @@ import { verifyQrToken } from './qr-token.js';
 import { authorize, requireSession, tokenHash } from './session.js';
 
 const operation = 'ATTENDANCE_PUNCH';
-const output = `id, employee_id AS "employeeId", work_date::text AS "workDate", check_in AS "checkIn",
-  check_out AS "checkOut", status, late, credit::double precision`;
-const withSchedule = `${output}, scheduled_start AS "scheduledStart", scheduled_end AS "scheduledEnd",
-  cutoff_at AS "checkInDeadline", (applied_schedule_snapshot->>'workingDay')::boolean AS "workingDay"`;
 const employeeFilter = 'organization_id = $1 AND outlet_id = $2 AND employee_id = $3';
 const employeeIds = (employee) => [employee.organization_id, employee.outlet_id, employee.id];
 const receiptFilter = 'organization_id = $1 AND actor_id = $2 AND operation = $3 AND request_id = $4';
@@ -76,20 +73,6 @@ async function checkKiosk(db, secret, employee, punch, receivedAt) {
     FOR SHARE
   `, [claims.organizationId, claims.outletId, claims.kioskId, receivedAt]);
   if (!kiosk.rowCount) throw new ManagementError(400, 'QR_INVALID', 'Scan a valid attendance QR.');
-}
-
-async function markExpired(db, ids, at) {
-  await db.query(`
-    WITH expired AS (
-      UPDATE markora.attendance SET status = 'INCOMPLETE', credit = NULL
-      WHERE ${employeeFilter} AND status = 'CHECKED_IN' AND check_in IS NOT NULL AND check_out IS NULL
-        AND scheduled_end < $4::timestamptz - $5::double precision * interval '1 millisecond'
-      RETURNING organization_id, outlet_id, employee_id, id
-    )
-    INSERT INTO markora.reviews (organization_id, outlet_id, employee_id, attendance_id, type)
-    SELECT organization_id, outlet_id, employee_id, id, 'MISSING_OUT' FROM expired
-    ON CONFLICT DO NOTHING
-  `, [...ids, at, checkoutGracePeriod]);
 }
 
 function adjacentDates(workDate) {

@@ -84,6 +84,81 @@ test('punch requires an approved device, exact proof, current QR, and matching t
   assert.equal(size, 0);
 });
 
+test('admin missing-checkout review is scoped, audited, idempotent and unblocks the next signed IN', async (t) => {
+  const f = await attendanceFixture(t);
+  const { request, org, person, branch } = f;
+  const kiosk = await f.kiosk();
+  await f.approve();
+  assert.equal((await f.punch(f.proof(await kiosk.qr()))).status, 200);
+  const other = await f.outlet(org);
+  const wrongAdmin = await f.session(org.id, 'OUTLET_ADMIN', other.id);
+  const admin = await f.session(org.id, 'OUTLET_ADMIN', branch.id);
+  const foreign = await f.organization();
+  f.moveTo('2026-12-07T23:00:00Z');
+  assert.equal((await request('/reviews?type=MISSING_OUT&status=OPEN', admin)).data.total, 0);
+  f.moveTo('2026-12-08T08:00:00Z');
+  assert.equal((await request('/reviews?type=MISSING_OUT&status=OPEN', wrongAdmin)).data.total, 0);
+  const { data: { items: [review] } } = await request('/reviews?type=MISSING_OUT&status=OPEN', admin);
+  assert.equal(review.employeeId, person.id);
+  assert.equal((await f.punch(f.proof(await kiosk.qr(), { workDate: '2026-12-08' }))).error.code,
+    'PREVIOUS_CHECKOUT_UNRESOLVED');
+  const path = '/reviews/' + review.id + '/resolve';
+  const body = { status: 'HALF_DAY', reason: 'Verified partial day', requestId: randomUUID() };
+  for (const token of [wrongAdmin, foreign.owner]) assert.equal((await request(path, token, 'POST', body)).status, 404);
+  assert.equal((await request(path, person.token, 'POST', body)).status, 403);
+  const [result, retry] = await Promise.all([request(path, admin, 'POST', body), request(path, admin, 'POST', body)]);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, retry.data);
+  assert.deepEqual([result.data.status, result.data.checkOut, result.data.credit], ['HALF_DAY', null, 0.5]);
+  assert.equal((await request(path, admin, 'POST', { ...body, status: 'PRESENT' })).error.code, 'REQUEST_ID_CONFLICT');
+  const audit = await request('/attendance/audit?employeeId=' + person.id, org.owner);
+  assert.equal(audit.data.total, 1);
+  const { before, after, reason, actorUserId, createdAt, id } = audit.data.items[0];
+  assert.deepEqual([before.status, before.checkOut, after.status, after.checkOut, reason, createdAt],
+    ['INCOMPLETE', null, 'HALF_DAY', null, body.reason, '2026-12-08T08:00:00.000Z']);
+  assert.equal((await request('/auth/me', admin)).data.id, actorUserId);
+  await assert.rejects(f.pool.query('UPDATE markora.attendance_audit_logs SET reason = $1 WHERE id = $2', ['Tampered', id]),
+    { code: '55000' });
+  await assert.rejects(f.pool.query('DELETE FROM markora.attendance_audit_logs WHERE id = $1', [id]), { code: '55000' });
+  assert.equal((await request('/attendance/audit?employeeId=' + person.id, wrongAdmin)).status, 404);
+  assert.equal((await request('/reviews?type=MISSING_OUT&status=RESOLVED', admin)).data.total, 1);
+  assert.equal((await f.punch(f.proof(await kiosk.qr(), { workDate: '2026-12-08' }))).status, 200);
+});
+
+test('manual historical corrections preserve prior values and early checkout times', async (t) => {
+  const f = await attendanceFixture(t);
+  const kiosk = await f.kiosk();
+  await f.approve();
+  await f.punch(f.proof(await kiosk.qr()));
+  f.moveTo('2026-12-07T14:00:00Z');
+  await f.punch(f.proof(await kiosk.qr(), { action: 'OUT' }));
+  f.moveTo('2026-12-09T08:00:00Z');
+  const base = '/attendance/' + f.person.id + '/';
+  const mark = (day, change) => f.request(base + day, f.org.owner, 'PATCH', {
+    status: 'PRESENT', reason: 'Verified attendance', requestId: randomUUID(), ...change,
+  });
+  const early = await mark('2026-12-07', {});
+  assert.equal(early.status, 200);
+  assert.equal(early.data.checkOut, '2026-12-07T14:00:00.000Z');
+  assert.equal((await f.request('/reviews?type=EARLY_OUT&status=OPEN', f.org.owner)).data.total, 0);
+  assert.equal((await mark('2025-12-31', {})).error.code, 'ATTENDANCE_DATE_INELIGIBLE');
+  assert.equal((await mark('2026-12-10', {})).status, 400);
+  assert.equal((await mark('2026-12-06', { checkIn: '2026-12-06T10:00:00Z', checkOut: '2026-12-06T08:00:00Z' })).status, 400);
+  const backfill = await mark('2026-12-06', { status: 'ABSENT' });
+  assert.equal(backfill.data.checkIn, null);
+  assert.equal(backfill.data.status, 'ABSENT');
+  const backfillChange = await mark('2026-12-06', { checkIn: '2026-12-06T08:02:00Z' });
+  assert.equal(backfillChange.data.id, backfill.data.id);
+  assert.equal(backfillChange.data.late, true);
+  const listing = await f.request('/attendance?status=PRESENT&from=2026-12-06', f.org.owner);
+  assert.equal(listing.data.total, 2);
+  const audits = await f.request('/attendance/audit?from=2026-12-06&to=2026-12-06', f.org.owner);
+  assert.equal(audits.data.total, 2);
+  const after = audits.data.items.find((row) => row.after.status === 'PRESENT');
+  assert.deepEqual([after.before.status, after.before.checkIn, after.after.checkIn],
+    ['ABSENT', null, '2026-12-06T08:02:00.000Z']);
+});
+
 test('concurrent signed retries, duplicate IN/OUT and a failed receipt all preserve atomicity', async (t) => {
   const f = await attendanceFixture(t);
   const kiosk = await f.kiosk();
