@@ -30,3 +30,30 @@ export function createPool(connectionString, { caFile, production = false } = {}
   pool.on('error', () => console.error('An idle PostgreSQL connection failed.'));
   return pool;
 }
+
+export function createConfiguredPool(env = process.env) {
+  return createPool(env.DATABASE_URL, {
+    caFile: env.DATABASE_CA_FILE,
+    production: env.NODE_ENV === 'production',
+  });
+}
+
+export async function transaction(pool, work) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}

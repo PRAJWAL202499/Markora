@@ -1,15 +1,12 @@
 import { createApp } from './app.js';
 import { readConfig } from './config.js';
-import { createPool } from './db.js';
+import { createConfiguredPool } from './db.js';
 
 let config;
 let pool;
 try {
   config = readConfig();
-  pool = createPool(process.env.DATABASE_URL, {
-    caFile: process.env.DATABASE_CA_FILE,
-    production: process.env.NODE_ENV === 'production',
-  });
+  pool = createConfiguredPool();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
