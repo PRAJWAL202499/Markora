@@ -1,5 +1,6 @@
 import express from 'express';
 import { authRouter } from './auth.js';
+import { employeesRouter } from './employees.js';
 import { apiError } from './http.js';
 import { outletsRouter } from './outlets.js';
 import { shiftsRouter } from './shifts.js';
@@ -31,6 +32,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification }));
     app.use('/api/v1/outlets', outletsRouter({ pool, webOrigin }));
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
+    app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
   }
 
   app.use((_req, res) => apiError(res, 404, 'NOT_FOUND', 'Route not found.'));
