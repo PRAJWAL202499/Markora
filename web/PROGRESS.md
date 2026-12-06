@@ -35,3 +35,8 @@
 - The staging test employee signed in on the Motorola, enrolled the phone using Android Keystore, and scanned the paired B2 Test Outlet display. Verified actual IN at 20:42 and OUT at 20:46 IST on 6 December 2026. The app displayed Holiday work pending.
 - Wrong-outlet rejection passed in the real backend integration test against disposable PostgreSQL. The physical phone was used for successful IN and OUT.
 - Next: B4 review queue, attendance corrections, bulk marking, reports and notifications. The existing holiday-work record is available for staging review testing. Dropbox remains deferred to B5.
+
+### Employee app visual refresh
+
+- Updated the signed-in Android template to use the supplied reference hierarchy: branded header, real attendance status, IN/OUT times, refresh, and recent records from the existing history API. Kept scanner, enrollment, retry, history and sign-out behavior.
+- Flutter analyze, widget test, and staging Android debug APK build passed. The updated APK installed and launched on the Motorola.

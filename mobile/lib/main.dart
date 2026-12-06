@@ -208,9 +208,46 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
+  Future<void> _signOut() => _run(() async {
+    try {
+      await request('auth/logout', token: _token, body: {});
+    } on ApiException catch (error) {
+      if (error.code != 'UNAUTHENTICATED') rethrow;
+    }
+    await _clearSession();
+  });
+
   @override
   Widget build(BuildContext context) {
-    final signedIn = _token != null && !_changeRequired;
+    if (!_checking &&
+        _token != null &&
+        !_changeRequired &&
+        _employeeUserId != null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'Markora',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            TextButton(
+              onPressed: _busy ? null : _signOut,
+              style: TextButton.styleFrom(foregroundColor: _canvas),
+              child: const Text('Sign out'),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          child: AttendancePanel(
+            userId: _employeeUserId!,
+            username: _account ?? '',
+            token: _token!,
+            sessionMessage: _message,
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -237,9 +274,7 @@ class _SignInPageState extends State<SignInPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              signedIn
-                                  ? 'Signed in'
-                                  : _changeRequired
+                              _changeRequired
                                   ? 'Change password'
                                   : 'Employee sign in',
                               style: Theme.of(context).textTheme.headlineMedium
@@ -250,9 +285,7 @@ class _SignInPageState extends State<SignInPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              signedIn
-                                  ? 'Employee account'
-                                  : _changeRequired
+                              _changeRequired
                                   ? 'Choose a new password, then sign in again.'
                                   : 'Use the credentials your administrator gave you.',
                               style: Theme.of(
@@ -260,96 +293,48 @@ class _SignInPageState extends State<SignInPage> {
                               ).textTheme.bodyMedium?.copyWith(color: _muted),
                             ),
                             const SizedBox(height: 24),
-                            if (signedIn)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xffe9efe5),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.check_circle_outline,
-                                      color: _green,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(_account ?? 'Active session'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else ...[
-                              if (!_changeRequired) ...[
-                                _field(
-                                  _organization,
-                                  'Organization code',
-                                  trim: true,
-                                ),
-                                _field(
-                                  _username,
-                                  'Username',
-                                  hint: AutofillHints.username,
-                                  trim: true,
-                                ),
-                              ],
+                            if (!_changeRequired) ...[
                               _field(
-                                _password,
-                                _changeRequired
-                                    ? 'Current password'
-                                    : 'Password',
-                                hint: AutofillHints.password,
-                                secret: true,
+                                _organization,
+                                'Organization code',
+                                trim: true,
                               ),
-                              if (_changeRequired)
-                                _field(
-                                  _newPassword,
-                                  'New password',
-                                  hint: AutofillHints.newPassword,
-                                  secret: true,
-                                  minimum: 15,
-                                ),
-                              FilledButton(
-                                onPressed: _busy ? null : _submit,
-                                child: Text(
-                                  _busy
-                                      ? 'Please wait…'
-                                      : _changeRequired
-                                      ? 'Change password'
-                                      : 'Sign in',
-                                ),
+                              _field(
+                                _username,
+                                'Username',
+                                hint: AutofillHints.username,
+                                trim: true,
                               ),
                             ],
-                            if (signedIn && _employeeUserId != null)
-                              AttendancePanel(
-                                userId: _employeeUserId!,
-                                token: _token!,
+                            _field(
+                              _password,
+                              _changeRequired ? 'Current password' : 'Password',
+                              hint: AutofillHints.password,
+                              secret: true,
+                            ),
+                            if (_changeRequired)
+                              _field(
+                                _newPassword,
+                                'New password',
+                                hint: AutofillHints.newPassword,
+                                secret: true,
+                                minimum: 15,
                               ),
+                            FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              child: Text(
+                                _busy
+                                    ? 'Please wait…'
+                                    : _changeRequired
+                                    ? 'Change password'
+                                    : 'Sign in',
+                              ),
+                            ),
                             if (_token != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: OutlinedButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _run(() async {
-                                          try {
-                                            await request(
-                                              'auth/logout',
-                                              token: _token,
-                                              body: {},
-                                            );
-                                          } on ApiException catch (error) {
-                                            if (error.code !=
-                                                'UNAUTHENTICATED') {
-                                              rethrow;
-                                            }
-                                          }
-                                          await _clearSession();
-                                        }),
+                                  onPressed: _busy ? null : _signOut,
                                   child: const Text('Sign out'),
                                 ),
                               ),

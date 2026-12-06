@@ -48,9 +48,17 @@ String? _localTime(Object? value) {
 }
 
 class AttendancePanel extends StatefulWidget {
-  const AttendancePanel({required this.userId, required this.token, super.key});
+  const AttendancePanel({
+    required this.userId,
+    required this.username,
+    required this.token,
+    this.sessionMessage,
+    super.key,
+  });
   final String userId;
+  final String username;
   final String token;
+  final String? sessionMessage;
 
   @override
   State<AttendancePanel> createState() => _AttendancePanelState();
@@ -65,6 +73,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
   Map<String, Object>? _retryPunch;
   bool _busy = true;
   bool _scanning = false;
+  late Future<Map<String, dynamic>> _recent;
 
   String get _keySlot => 'markora.attendance.key.${widget.userId}';
   String _deviceSlot(String keyId) => 'markora.attendance.device.$keyId';
@@ -72,8 +81,12 @@ class _AttendancePanelState extends State<AttendancePanel> {
   @override
   void initState() {
     super.initState();
+    _recent = _loadRecent();
     _perform(_refresh, initial: true);
   }
+
+  Future<Map<String, dynamic>> _loadRecent() =>
+      request('attendance/me/history?page=1&pageSize=3', token: widget.token);
 
   Future<void> _refresh() async {
     _today = null;
@@ -210,6 +223,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
           ? '$action recorded.'
           : '$action recorded at $time.';
       try {
+        if (mounted) setState(() => _recent = _loadRecent());
         await _refresh();
         _message = result;
       } catch (_) {
@@ -230,82 +244,380 @@ class _AttendancePanelState extends State<AttendancePanel> {
     }
   }
 
+  void _openHistory() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => _History(token: widget.token)));
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final actions = (_today?['actionWorkDates'] as Map<String, dynamic>?) ?? {};
-    final checkIn = _localTime(_today?['checkIn']);
-    final checkOut = _localTime(_today?['checkOut']);
     final blockedReason = _today?['blockedReason'];
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Attendance', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          if (_busy)
-            const LinearProgressIndicator(semanticsLabel: 'Loading attendance'),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Semantics(liveRegion: true, child: Text(_message!)),
-            ),
-          if (_retryPunch != null)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _perform(_submitPunch),
-              child: const Text('Retry scan'),
-            )
-          else if (_status == 'APPROVED') ...[
-            if (_today != null) ...[
+    final status = _today?['status'];
+    final statusTitle = status != null
+        ? _humanStatus(status)
+        : switch (_status) {
+            'PENDING' => 'Approval pending',
+            'REVOKED' => 'Device revoked',
+            'APPROVED' => 'Attendance unavailable',
+            _ => _busy ? 'Checking device…' : 'Device setup required',
+          };
+    final workDate = _today?['workDate'];
+    final date = workDate is String ? DateTime.tryParse(workDate) : null;
+    final message = _message ?? widget.sessionMessage;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 30),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Welcome back', style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 4),
               Text(
-                '${_today!['workDate']} · ${_humanStatus(_today!['status'])}',
-              ),
-              if (checkIn != null || checkOut != null)
-                Text('In: ${checkIn ?? '—'}   Out: ${checkOut ?? '—'}'),
-              if (blockedReason is String)
-                Text(
-                  blockedReason == 'PREVIOUS_CHECKOUT_UNRESOLVED'
-                      ? 'Ask your administrator to resolve your missing check-out.'
-                      : 'Check-in: ${_humanStatus(blockedReason)}',
+                widget.username,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
-            ],
-            for (final action in ['IN', 'OUT'])
-              if (actions[action] is String)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _scan(action, actions[action] as String),
-                    child: Text(
-                      action == 'IN' ? 'Scan to check in' : 'Scan to check out',
+              ),
+              const SizedBox(height: 18),
+              _StatusBanner(
+                status: statusTitle,
+                date: date,
+                complete: status == 'PRESENT' || status == 'HOLIDAY_WORKED',
+              ),
+              if (_busy)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Loading attendance',
+                ),
+              const SizedBox(height: 14),
+              _AttendanceSection(
+                icon: Icons.calendar_today_outlined,
+                title: 'Today’s attendance',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _PunchTime(
+                            label: 'Check-in',
+                            value: _today?['checkIn'],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _PunchTime(
+                            label: 'Check-out',
+                            value: _today?['checkOut'],
+                          ),
+                        ),
+                      ],
                     ),
+                    if (_status == 'PENDING')
+                      const _AttendanceNote(
+                        'Waiting for your administrator to approve this phone.',
+                      ),
+                    if (blockedReason is String &&
+                        blockedReason != 'DUPLICATE_PUNCH')
+                      _AttendanceNote(
+                        blockedReason == 'PREVIOUS_CHECKOUT_UNRESOLVED'
+                            ? 'Ask your administrator to resolve your missing check-out.'
+                            : 'Check-in: ${_humanStatus(blockedReason)}',
+                      ),
+                    if (message != null) _AttendanceNote(message),
+                    if (_retryPunch != null)
+                      _AttendanceAction(
+                        onPressed: _busy ? null : () => _perform(_submitPunch),
+                        label: 'Retry scan',
+                      )
+                    else if (_status == 'APPROVED') ...[
+                      for (final action in ['IN', 'OUT'])
+                        if (actions[action] is String)
+                          _AttendanceAction(
+                            onPressed: _busy
+                                ? null
+                                : () =>
+                                      _scan(action, actions[action] as String),
+                            label: action == 'IN'
+                                ? 'Scan to check in'
+                                : 'Scan to check out',
+                          ),
+                    ] else if (_status != 'PENDING' && !_busy)
+                      _AttendanceAction(
+                        onPressed: () => _perform(_enroll),
+                        label: _status == 'REVOKED'
+                            ? 'Register a replacement device'
+                            : 'Register this device',
+                        icon: Icons.phone_android_outlined,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          setState(() => _recent = _loadRecent());
+                          _perform(_refresh);
+                        },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Refresh attendance'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _AttendanceSection(
+                icon: Icons.history_rounded,
+                title: 'Recent attendance',
+                action: TextButton(
+                  onPressed: _openHistory,
+                  child: const Text(
+                    'View all',
+                    semanticsLabel: 'View attendance history',
                   ),
                 ),
-          ] else if (_status == 'PENDING')
-            const Text('Waiting for your administrator to approve this phone.')
-          else if (!_busy)
-            OutlinedButton(
-              onPressed: () => _perform(_enroll),
+                child: FutureBuilder<Map<String, dynamic>>(
+                  future: _recent,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Text('Loading recent attendance…');
+                    }
+                    if (snapshot.hasError) {
+                      return const Text('Could not load recent attendance.');
+                    }
+                    final items = snapshot.data?['items'] as List? ?? [];
+                    if (items.isEmpty) {
+                      return const Text('No attendance recorded yet.');
+                    }
+                    return Column(
+                      children: [
+                        for (var i = 0; i < items.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          _AttendanceRow(items[i] as Map<String, dynamic>),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({
+    required this.status,
+    required this.date,
+    required this.complete,
+  });
+  final String status;
+  final DateTime? date;
+  final bool complete;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: const Color(0xff12523b),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    padding: const EdgeInsets.all(18),
+    child: Row(
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: const Color(0xff297054),
+          foregroundColor: Colors.white,
+          child: Icon(complete ? Icons.check_rounded : Icons.schedule_rounded),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Attendance status',
+                style: TextStyle(
+                  color: Color(0xffdceee3),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                status,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (date != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  MaterialLocalizations.of(context).formatMediumDate(date!),
+                  style: const TextStyle(color: Color(0xffdceee3)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AttendanceSection extends StatelessWidget {
+  const _AttendanceSection({
+    required this.icon,
+    required this.title,
+    required this.child,
+    this.action,
+  });
+  final IconData icon;
+  final String title;
+  final Widget child;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xfffffefa),
+      border: Border.all(color: const Color(0xffd9e1d9)),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
               child: Text(
-                _status == 'REVOKED'
-                    ? 'Register a replacement device'
-                    : 'Register this device',
+                title,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
-          TextButton(
-            onPressed: _busy ? null : () => _perform(_refresh),
-            child: const Text('Refresh attendance'),
+            ?action,
+          ],
+        ),
+        const SizedBox(height: 12),
+        child,
+      ],
+    ),
+  );
+}
+
+class _PunchTime extends StatelessWidget {
+  const _PunchTime({required this.label, required this.value});
+  final String label;
+  final Object? value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xffedf2eb),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label),
+        const SizedBox(height: 4),
+        Text(
+          _localTime(value) ?? '—',
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AttendanceNote extends StatelessWidget {
+  const _AttendanceNote(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Semantics(liveRegion: true, child: Text(text)),
+  );
+}
+
+class _AttendanceAction extends StatelessWidget {
+  const _AttendanceAction({
+    required this.onPressed,
+    required this.label,
+    this.icon = Icons.qr_code_scanner_rounded,
+  });
+  final VoidCallback? onPressed;
+  final String label;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: FilledButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    ),
+  );
+}
+
+class _AttendanceRow extends StatelessWidget {
+  const _AttendanceRow(this.row);
+  final Map<String, dynamic> row;
+  @override
+  Widget build(BuildContext context) {
+    final rawDate = row['workDate'] as String;
+    final date = DateTime.tryParse(rawDate);
+    final status = _humanStatus(row['status']);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.event_outlined,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
           ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => _History(token: widget.token),
-                    ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  date == null
+                      ? rawDate
+                      : MaterialLocalizations.of(
+                          context,
+                        ).formatMediumDate(date),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  'IN ${_localTime(row['checkIn']) ?? '—'}    OUT ${_localTime(row['checkOut']) ?? '—'}',
+                ),
+                Text(
+                  status,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
                   ),
-            child: const Text('Attendance history'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -407,12 +719,7 @@ class _HistoryState extends State<_History> {
           padding: const EdgeInsets.all(16),
           children: [
             for (final row in items)
-              ListTile(
-                title: Text(row['workDate'] as String),
-                subtitle: Text(
-                  '${_humanStatus(row['status'])} · In: ${_localTime(row['checkIn']) ?? '—'} · Out: ${_localTime(row['checkOut']) ?? '—'}',
-                ),
-              ),
+              _AttendanceRow(row as Map<String, dynamic>),
             Wrap(
               spacing: 8,
               children: [
