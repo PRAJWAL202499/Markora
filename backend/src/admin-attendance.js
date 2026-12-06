@@ -96,14 +96,19 @@ export async function correctionTarget(db, employee, workDate, at) {
     organizationId: ids[0], outletId: ids[1], employeeId: ids[2], workDate,
   });
   if (!schedule) conflict('Employee is not eligible for attendance on this date.', 'ATTENDANCE_DATE_INELIGIBLE');
-  const before = record ?? {
-    id: null, employeeId: employee.id, checkIn: null, checkOut: null, late: false,
-    ...schedule, ...attendanceStateAt(schedule, null, at),
-  };
   const { rows: reviews } = await db.query(`
     SELECT id, type FROM markora.reviews WHERE attendance_id = $1 AND state = 'OPEN' ORDER BY id
   `, [record?.id ?? null]);
-  return { employee, ids, before, reviews };
+  return attendanceTarget(employee, schedule, record, reviews, at);
+}
+
+export function attendanceTarget(employee, schedule, record, reviews, at) {
+  const { workDate, workingDay, scheduledStart, scheduledEnd, checkInDeadline } = record ?? schedule;
+  const before = record ?? {
+    id: null, employeeId: employee.id, checkIn: null, checkOut: null, late: false,
+    workDate, workingDay, scheduledStart, scheduledEnd, checkInDeadline, ...attendanceStateAt(schedule, null, at),
+  };
+  return { employee, before, reviews };
 }
 
 export function correctedValues({ before }, change, at) {
@@ -120,35 +125,56 @@ export function correctedValues({ before }, change, at) {
     late: Object.hasOwn(change, 'checkIn') ? Boolean(checkIn && new Date(checkIn) > before.scheduledStart) : before.late };
 }
 
-export async function applyCorrection(db, actor, target, change, at) {
-  const { before, employee, ids, reviews } = target;
-  const values = correctedValues(target, change, at);
-  const timestampsUnchanged = ['checkIn', 'checkOut'].every((key) => values[key] === (before[key]?.toISOString() ?? null));
-  if (before.id && !reviews.length && before.status === values.status && before.late === values.late && timestampsUnchanged) {
-    const { scheduledStart, scheduledEnd, checkInDeadline, workingDay, ...data } = before;
-    return { data, changed: false };
+function publicRecord({ scheduledStart, scheduledEnd, checkInDeadline, workingDay, ...data }) {
+  return data;
+}
+
+export async function applyCorrections(db, actor, targets, change, at) {
+  const changed = new Map();
+  const records = new Map();
+  for (const target of targets) {
+    const { before, employee, reviews } = target;
+    const values = correctedValues(target, change, at);
+    const timestampsUnchanged = ['checkIn', 'checkOut'].every((key) => values[key] === (before[key]?.toISOString() ?? null));
+    if (before.id && !reviews.length && before.status === values.status && before.credit === values.credit
+        && before.late === values.late && timestampsUnchanged) {
+      records.set(employee.id, publicRecord(before));
+      continue;
+    }
+    changed.set(employee.id, { before, next: { ...before, ...values, outletId: employee.outlet_id,
+      snapshot: { workingDay: before.workingDay, timezone: employee.timezone } } });
   }
-  const { rows: [after] } = await db.query(`
+  if (!changed.size) return { records, updatedCount: 0 };
+  const { rows: after } = await db.query(`
     INSERT INTO markora.attendance (organization_id, outlet_id, employee_id, work_date,
       check_in, check_out, status, late, credit, scheduled_start, scheduled_end, cutoff_at, applied_schedule_snapshot)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    SELECT $1, "outletId", "employeeId", "workDate", "checkIn", "checkOut", status, late, credit,
+      "scheduledStart", "scheduledEnd", "checkInDeadline", snapshot
+    FROM jsonb_to_recordset($2::jsonb) AS changes("outletId" uuid, "employeeId" uuid, "workDate" date,
+      "checkIn" timestamptz, "checkOut" timestamptz, status text, late boolean, credit numeric,
+      "scheduledStart" timestamptz, "scheduledEnd" timestamptz, "checkInDeadline" timestamptz, snapshot jsonb)
     ON CONFLICT (employee_id, work_date) DO UPDATE SET check_in = EXCLUDED.check_in,
       check_out = EXCLUDED.check_out, status = EXCLUDED.status, late = EXCLUDED.late, credit = EXCLUDED.credit
     RETURNING ${attendanceWithSchedule}
-  `, [...ids, before.workDate, values.checkIn, values.checkOut, values.status, values.late, values.credit,
-    before.scheduledStart, before.scheduledEnd, before.checkInDeadline,
-    { workingDay: before.workingDay, timezone: employee.timezone }]);
+  `, [actor.organization_id, JSON.stringify([...changed.values()].map(({ next }) => next))]);
+  const audit = after.map((record) => {
+    const { before, next } = changed.get(record.employeeId);
+    records.set(record.employeeId, publicRecord(record));
+    return { outlet: next.outletId, employee: record.employeeId, attendance: record.id,
+      workDate: record.workDate, before, after: record };
+  });
   await db.query(`
     INSERT INTO markora.attendance_audit_logs (organization_id, outlet_id, employee_id, work_date,
       attendance_id, actor_user_id, before_json, after_json, reason, created_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-  `, [...ids, before.workDate, after.id, actor.id, before, after, change.reason, at]);
+    SELECT $1, outlet, employee, "workDate", attendance, $2, "before", "after", $3, $4
+    FROM jsonb_to_recordset($5::jsonb) AS entries(outlet uuid, employee uuid, "workDate" date,
+      attendance uuid, "before" jsonb, "after" jsonb)
+  `, [actor.organization_id, actor.id, change.reason, at, JSON.stringify(audit)]);
   await db.query(`
     UPDATE markora.reviews SET state = 'RESOLVED', resolved_at = $2, resolved_by = $3
-    WHERE attendance_id = $1 AND state = 'OPEN'
-  `, [after.id, at, actor.id]);
-  const { scheduledStart, scheduledEnd, checkInDeadline, workingDay, ...data } = after;
-  return { data, changed: true };
+    WHERE attendance_id = ANY($1::uuid[]) AND state = 'OPEN'
+  `, [after.map(({ id }) => id), at, actor.id]);
+  return { records, updatedCount: after.length };
 }
 
 export function adminAttendanceRouter({ pool, webOrigin, now }) {
@@ -226,7 +252,8 @@ export function adminAttendanceRouter({ pool, webOrigin, now }) {
         await markExpired(db, [actor.organization_id, employee.outlet_id, employee.id], at);
         const target = await correctionTarget(db, employee, workDate, at);
         if (reviewId && !target.reviews.some(({ id }) => id === reviewId)) conflict('This review is already resolved.');
-        return (await applyCorrection(db, actor, target, change, at)).data;
+        const { records } = await applyCorrections(db, actor, [target], change, at);
+        return records.get(employee.id);
       }));
     return res.json({ data });
   }

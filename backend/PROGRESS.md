@@ -1,5 +1,12 @@
 # Backend progress
 
+## A4 stage 2 — bulk attendance
+
+- Added one preview/confirm flow for ordinary and holiday attendance, explicit selections and Select All with a dated outlet/shift filter. Confirmation processes the frozen selection, reports stale records, preserves timestamps and atomically writes attendance, audit entries and the retry receipt. Existing A2 preview storage is reused under a separate type.
+- Files: `src/{admin-attendance,app,attendance-bulk,attendance-schedule}.js`, `test/attendance.integration.js` and this log. No migration in this stage.
+- `node --test test/attendance.integration.js test/attendance-schedule.integration.js` passed 10/10 on disposable PostgreSQL 18. Coverage includes scope, dated shift selection, outstanding checkouts, rollback on audit failure, concurrent retries, holiday credit and duplicate prevention.
+- Contract discrepancy: the API table lists optional bulk `checkIn`/`checkOut`. V4.1 preserves timestamps in bulk and puts timestamp edits in the individual workflow. The bulk endpoint rejects those fields and directs clients to individual corrections. Shared documents are unchanged. Next: live reports, downloads and notifications.
+
 ## A4 stage 1 — scoped corrections, audit and review resolution
 
 - Added scoped attendance, review and audit reads, audited individual corrections, idempotent review resolution and shared missing-checkout detection. Signed next-day IN succeeds after manual resolution even when the prior OUT remains unknown.

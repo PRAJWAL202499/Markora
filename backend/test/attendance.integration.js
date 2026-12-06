@@ -159,6 +159,106 @@ test('manual historical corrections preserve prior values and early checkout tim
     ['ABSENT', null, '2026-12-06T08:02:00.000Z']);
 });
 
+test('bulk Select All freezes the scoped dated shift filter and skips changed or review-blocked records', async (t) => {
+  const f = await attendanceFixture(t);
+  const { request, org, branch, person, pool } = f;
+  const peer = await f.employee(org, branch);
+  const unassigned = await f.employee(org, branch);
+  const overdue = await f.employee(org, branch);
+  const foreignOrg = await f.organization();
+  const foreignOutlet = await f.outlet(foreignOrg);
+  const foreign = await f.employee(foreignOrg, foreignOutlet);
+  const admin = await f.session(org.id, 'OUTLET_ADMIN', branch.id);
+  const other = await f.outlet(org);
+  const wrongAdmin = await f.session(org.id, 'OUTLET_ADMIN', other.id);
+  const { rows: [{ id: shiftId }] } = await pool.query(
+    "INSERT INTO markora.shifts (organization_id, outlet_id, name) VALUES ($1,$2,'Morning') RETURNING id",
+    [org.id, branch.id]);
+  const assign = (employees) => pool.query(`
+    INSERT INTO markora.shift_assignments (organization_id, outlet_id, shift_id, employee_id, effective_from)
+    SELECT $1,$2,$3,unnest($4::uuid[]),'2026-01-01'
+  `, [org.id, branch.id, shiftId, employees.map(({ id }) => id)]);
+  await assign([person, peer, overdue]);
+  // The open attendance row models a prior signed IN without an OUT from an inactive client.
+  await pool.query(`
+    INSERT INTO markora.attendance (organization_id,outlet_id,employee_id,work_date,check_in,status,
+      scheduled_start,scheduled_end,cutoff_at,applied_schedule_snapshot)
+    VALUES ($1,$2,$3,'2026-12-07','2026-12-07T08:00Z','CHECKED_IN','2026-12-07T08:00Z',
+      '2026-12-07T19:00Z','2026-12-07T10:00Z','{"workingDay":true}')
+  `, [org.id, branch.id, overdue.id]);
+  f.moveTo('2026-12-08T08:00:00Z');
+  const previewPath = '/attendance/bulk/preview';
+  const confirmPath = '/attendance/bulk/confirm';
+  const selection = { workDate: '2026-12-07', status: 'PRESENT', reason: 'Verified group', shiftId };
+  assert.equal((await request(previewPath, admin, 'POST', { ...selection, employeeIds: [foreign.id] })).status, 404);
+  assert.equal((await request(previewPath, wrongAdmin, 'POST', { ...selection, outletId: branch.id, selectAll: true })).status, 404);
+  assert.equal((await request(previewPath, admin, 'POST', { ...selection, employeeIds: [person.id, person.id] })).status, 400);
+  assert.equal((await request(previewPath, admin, 'POST', { ...selection, selectAll: true, checkOut: null })).status, 400);
+  const preview = await request(previewPath, admin, 'POST', { ...selection, selectAll: true });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.data.eligibleCount, 2);
+  assert.equal(preview.data.items.length, 3);
+  assert.deepEqual(preview.data.conflicts.map(({ employeeId, code }) => [employeeId, code]),
+    [[overdue.id, 'ATTENDANCE_CHECKOUT_REVIEW_REQUIRED']]);
+  await assign([unassigned]);
+  const correction = await request('/attendance/' + peer.id + '/2026-12-07', org.owner, 'PATCH', {
+    status: 'HALF_DAY', reason: 'Individual check', requestId: randomUUID(),
+  });
+  assert.equal(correction.status, 200);
+  const confirmation = { previewId: preview.data.previewId, requestId: randomUUID() };
+  assert.equal((await request(confirmPath, org.owner, 'POST', confirmation)).status, 404);
+  assert.equal((await request(confirmPath, foreignOrg.owner, 'POST', confirmation)).status, 404);
+  await pool.query(`ALTER TABLE markora.attendance_audit_logs ADD CONSTRAINT a4_test_bulk_rollback
+    CHECK (reason <> 'Verified group') NOT VALID`);
+  try {
+    assert.equal((await request(confirmPath, admin, 'POST', confirmation)).status, 500);
+    assert.equal((await request('/attendance?employeeId=' + person.id, admin)).data.total, 0);
+  } finally {
+    await pool.query('ALTER TABLE markora.attendance_audit_logs DROP CONSTRAINT a4_test_bulk_rollback');
+  }
+  const replies = await Promise.all([1, 2].map(() => request(confirmPath, admin, 'POST', confirmation)));
+  assert.equal(replies[0].status, 200);
+  assert.deepEqual(replies[0].data, replies[1].data);
+  assert.equal(replies[0].data.updatedCount, 1);
+  assert.deepEqual(replies[0].data.failed.map(({ employeeId, code }) => [employeeId, code]),
+    [[peer.id, 'ATTENDANCE_PREVIEW_STALE']]);
+  assert.equal((await request(confirmPath, admin, 'POST', { ...confirmation, requestId: randomUUID() })).status, 409);
+  assert.equal((await request('/attendance/audit', admin)).data.total, 2);
+  assert.equal((await request('/attendance?employeeId=' + unassigned.id, admin)).data.total, 0);
+  assert.equal((await request('/reviews?type=MISSING_OUT&status=OPEN', admin)).data.total, 1);
+});
+
+test('bulk holiday approval credits existing and manual work once and leaves unselected employees off', async (t) => {
+  const f = await attendanceFixture(t, { workingDays: [2, 3, 4, 5, 6, 7] });
+  const kiosk = await f.kiosk();
+  await f.approve();
+  const second = await f.employee(f.org, f.branch);
+  const unselected = await f.employee(f.org, f.branch);
+  const entered = await f.punch(f.proof(await kiosk.qr()));
+  assert.equal(entered.status, 200);
+  f.moveTo('2026-12-07T19:00:00Z');
+  const left = await f.punch(f.proof(await kiosk.qr(), { action: 'OUT' }));
+  assert.equal(left.data.status, 'HOLIDAY_WORK_PENDING');
+  const selection = { workDate: '2026-12-07', outletId: f.branch.id, employeeIds: [f.person.id, second.id],
+    status: 'HOLIDAY_WORKED', reason: 'Confirmed holiday staffing' };
+  const preview = () => f.request('/attendance/bulk/preview', f.org.owner, 'POST', selection);
+  const confirm = (previewId) => f.request('/attendance/bulk/confirm', f.org.owner, 'POST', { previewId, requestId: randomUUID() });
+  const prepared = await preview();
+  assert.equal(prepared.data.eligibleCount, 2);
+  assert.equal((await confirm(prepared.data.previewId)).data.updatedCount, 2);
+  assert.equal((await confirm((await preview()).data.previewId)).data.updatedCount, 0);
+  const { data: { items } } = await f.request('/attendance?status=HOLIDAY_WORKED', f.org.owner);
+  assert.equal(items.length, 2);
+  assert.deepEqual(items.map(({ credit }) => credit), [1, 1]);
+  const existing = items.find(({ id }) => id === entered.data.id);
+  assert.deepEqual([existing.checkIn, existing.checkOut], [entered.data.checkIn, left.data.checkOut]);
+  const manual = items.find(({ employeeId }) => employeeId === second.id);
+  assert.deepEqual([manual.checkIn, manual.checkOut], [null, null]);
+  assert.equal((await f.request('/attendance/me/today', unselected.token)).data.status, 'HOLIDAY');
+  assert.equal((await f.request('/reviews?type=HOLIDAY_WORK&status=OPEN', f.org.owner)).data.total, 0);
+  assert.equal((await f.request('/attendance/audit', f.org.owner)).data.total, 2);
+});
+
 test('concurrent signed retries, duplicate IN/OUT and a failed receipt all preserve atomicity', async (t) => {
   const f = await attendanceFixture(t);
   const kiosk = await f.kiosk();
