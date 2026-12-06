@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID, sign } from 'node:crypto';
+import test from 'node:test';
+import { a3Fixture, deviceKey, webOrigin } from './a3-fixture.js';
+
+async function attendanceFixture(t, options = {}) {
+  let at = new Date('2026-12-07T08:00:00Z');
+  const fixture = await a3Fixture(t, { qrSecret: randomBytes(32), now: () => at });
+  const { request, organization, outlet, employee, enroll } = fixture;
+  const org = await organization();
+  const branch = await outlet(org, options);
+  const person = await employee(org, branch);
+  const key = deviceKey();
+  const { data: device } = await enroll(person, key);
+
+  async function kiosk(owner = org, target = branch) {
+    const registered = await request('/kiosks', owner.owner, 'POST', { name: 'Kiosk', outletId: target.id });
+    assert.equal(registered.status, 201);
+    const { pairingCode, kioskId } = registered.data;
+    const paired = await request('/kiosks/pair', null, 'POST', { pairingCode }, { Origin: webOrigin });
+    assert.equal(paired.status, 200);
+    const Cookie = paired.headers.get('set-cookie').split(';')[0];
+    return { kioskId, qr: async () => {
+      const response = await request('/kiosks/qr', null, 'GET', undefined, { Cookie });
+      assert.equal(response.status, 200);
+      return response.data.qrToken;
+    } };
+  }
+
+  function approve(id = device.deviceId) {
+    return request('/devices/' + id + '/approve', org.owner, 'POST');
+  }
+
+  function proof(qrToken, options = {}, signingKey = key.privateKey) {
+    const payload = {
+      deviceId: device.deviceId, requestId: randomUUID(), action: 'IN', workDate: '2026-12-07',
+      qrToken, issuedAt: at.toISOString(), ...options,
+    };
+    const { deviceId, requestId, action, workDate, issuedAt } = payload;
+    const signed = Buffer.from(['v1', deviceId, requestId, action, workDate, payload.qrToken, issuedAt].join('\n'));
+    return { ...payload, signature: sign('sha256', signed, signingKey).toString('base64') };
+  }
+
+  return {
+    ...fixture, org, branch, person, kiosk, approve, proof, device,
+    moveTo: (time) => { at = new Date(time); },
+    punch: (body, token = person.token) => request('/attendance/punch', token, 'POST', body),
+    today: () => request('/attendance/me/today', person.token),
+    history: (query = '', token = person.token) => request('/attendance/me/history' + query, token),
+  };
+}
+
+test('punch requires an approved device, exact proof, current QR, and matching tenant and outlet', async (t) => {
+  const f = await attendanceFixture(t);
+  const kiosk = await f.kiosk();
+  const qr = await kiosk.qr();
+  assert.equal((await f.punch(f.proof(qr), f.org.owner)).status, 403);
+  assert.equal((await f.punch(f.proof(qr))).error.code, 'DEVICE_NOT_APPROVED');
+  assert.equal((await f.approve()).status, 200);
+  const otherPerson = await f.employee(f.org, f.branch);
+  assert.equal((await f.punch(f.proof(qr), otherPerson.token)).error.code, 'DEVICE_NOT_APPROVED');
+  assert.equal((await f.punch(f.proof(qr, {}, deviceKey().privateKey))).error.code, 'INVALID_SIGNATURE');
+  assert.equal((await f.punch({ ...f.proof(qr), workDate: '2026-12-08' })).error.code, 'INVALID_SIGNATURE');
+  const tampered = qr.slice(0, -1) + (qr.endsWith('A') ? 'E' : 'A');
+  assert.equal((await f.punch(f.proof(tampered))).error.code, 'QR_INVALID');
+  assert.equal((await f.punch(f.proof(qr, { issuedAt: '2026-12-07T07:58:59.999Z' }))).error.code,
+    'PROOF_TIMESTAMP_INVALID');
+  const otherOutlet = await f.outlet(f.org);
+  assert.equal((await f.punch(f.proof(await (await f.kiosk(f.org, otherOutlet)).qr()))).error.code, 'WRONG_OUTLET');
+  const foreign = await f.organization();
+  const foreignOutlet = await f.outlet(foreign);
+  assert.equal((await f.punch(f.proof(await (await f.kiosk(foreign, foreignOutlet)).qr()))).error.code, 'QR_INVALID');
+
+  f.moveTo('2026-12-07T08:00:30Z');
+  assert.equal((await f.punch(f.proof(qr))).error.code, 'QR_EXPIRED');
+  const beforeRevoke = await kiosk.qr();
+  await f.request('/kiosks/' + kiosk.kioskId + '/revoke', f.org.owner, 'POST');
+  assert.equal((await f.punch(f.proof(beforeRevoke))).error.code, 'QR_INVALID');
+  assert.deepEqual((await f.history()).data.items, []);
+  const { rows: [{ size }] } = await f.pool.query(
+    "SELECT count(*)::int AS size FROM markora.request_receipts WHERE organization_id = $1 AND operation = 'ATTENDANCE_PUNCH'",
+    [f.org.id],
+  );
+  assert.equal(size, 0);
+});
+
+test('concurrent signed retries, duplicate IN/OUT and a failed receipt all preserve atomicity', async (t) => {
+  const f = await attendanceFixture(t);
+  const kiosk = await f.kiosk();
+  await f.approve();
+  let qr = await kiosk.qr();
+  const withoutIn = f.proof(qr, { action: 'OUT' });
+  assert.equal((await f.punch(withoutIn)).error.code, 'OUT_WITHOUT_IN');
+  const one = f.proof(qr);
+  const independent = f.proof(qr);
+  const attempts = await Promise.all([one, one, independent].map((body) => f.punch(body)));
+  const [first, retry] = attempts;
+  assert.deepEqual({ data: retry.data, error: retry.error }, { data: first.data, error: first.error });
+  assert.deepEqual([first.status, attempts[2].status].sort(), [200, 409]);
+  assert.equal(attempts.find(({ status }) => status === 409).error.code, 'DUPLICATE_PUNCH');
+  const acceptedAfter = first.status === 200 ? one : independent;
+  const record = attempts.find(({ status }) => status === 200).data;
+  assert.equal(record.checkIn, '2026-12-07T08:00:00.000Z');
+  assert.equal(record.late, false);
+  assert.equal((await f.punch(withoutIn)).error.code, 'OUT_WITHOUT_IN');
+
+  f.moveTo('2026-12-07T12:00:00Z');
+  assert.deepEqual((await f.punch(acceptedAfter)).data, record);
+  const changed = f.proof(qr, { requestId: acceptedAfter.requestId, workDate: '2026-12-08' });
+  assert.equal((await f.punch(changed)).error.code, 'REQUEST_ID_CONFLICT');
+  qr = await kiosk.qr();
+  const failing = f.proof(qr, { action: 'OUT' });
+  const constraint = 'a3_fail_' + randomUUID().replaceAll('-', '');
+  await f.pool.query('ALTER TABLE markora.request_receipts ADD CONSTRAINT ' + constraint
+    + " CHECK (request_id <> '" + failing.requestId + "') NOT VALID");
+  try {
+    assert.equal((await f.punch(failing)).status, 500);
+    assert.equal((await f.history()).data.items[0].checkOut, null);
+    assert.equal((await f.pool.query('SELECT id FROM markora.reviews WHERE attendance_id = $1', [record.id])).rowCount, 0);
+  } finally {
+    await f.pool.query('ALTER TABLE markora.request_receipts DROP CONSTRAINT ' + constraint);
+  }
+  const out = await Promise.all([failing, f.proof(qr, { action: 'OUT' })].map((body) => f.punch(body)));
+  assert.deepEqual(out.map(({ status }) => status).sort(), [200, 409]);
+  assert.equal(out.find(({ status }) => status === 409).error.code, 'DUPLICATE_PUNCH');
+  const completed = out.find(({ status }) => status === 200).data;
+  assert.deepEqual([completed.id, completed.status, completed.credit, completed.checkOut],
+    [record.id, 'EARLY_OUT_PENDING', null, '2026-12-07T12:00:00.000Z']);
+  assert.equal((await f.pool.query('SELECT type FROM markora.reviews WHERE attendance_id = $1', [record.id])).rows[0].type,
+    'EARLY_OUT');
+  const from = await f.history('?from=2026-12-07&to=2026-12-07&pageSize=1');
+  assert.deepEqual(from.data, { items: [completed], page: 1, pageSize: 1, total: 1 });
+  assert.equal((await f.history('?from=2026-12-08')).data.total, 0);
+  const peer = await f.employee(f.org, f.branch);
+  assert.equal((await f.history('', peer.token)).data.total, 0);
+  await f.request('/devices/' + f.device.deviceId + '/revoke', f.org.owner, 'POST', { reason: 'Retired' });
+  assert.equal((await f.punch(acceptedAfter)).error.code, 'DEVICE_NOT_APPROVED');
+});
+
+test('overnight punches keep their start date and accept exact opening, late and checkout boundaries', async (t) => {
+  const f = await attendanceFixture(t, { openingTime: '22:00', closingTime: '06:00' });
+  const kiosk = await f.kiosk();
+  await f.approve();
+  const scan = async (options) => f.punch(f.proof(await kiosk.qr(), options));
+  f.moveTo('2026-12-07T21:29:59.999Z');
+  assert.equal((await scan()).error.code, 'CHECKIN_TOO_EARLY');
+  f.moveTo('2026-12-07T21:30:00Z');
+  assert.deepEqual((await f.today()).data.actionWorkDates, { IN: '2026-12-07' });
+  f.moveTo('2026-12-08T00:00:00Z');
+  assert.deepEqual((await f.today()).data.actionWorkDates, { IN: '2026-12-07' });
+  const entered = await scan();
+  assert.equal(entered.data.late, true);
+  assert.equal(entered.data.workDate, '2026-12-07');
+  f.moveTo('2026-12-08T10:00:00Z');
+  assert.deepEqual((await f.today()).data.actionWorkDates, { OUT: '2026-12-07' });
+  const out = await scan({ action: 'OUT' });
+  assert.deepEqual([out.data.workDate, out.data.status, out.data.credit], ['2026-12-07', 'PRESENT', 1]);
+
+  await f.request('/settings', f.org.owner, 'PATCH', { lateAllowanceMinutes: 600 });
+  f.moveTo('2026-12-08T22:00:00Z');
+  await scan({ workDate: '2026-12-08' });
+  f.moveTo('2026-12-09T10:00:00.001Z');
+  assert.equal((await scan({ action: 'OUT', workDate: '2026-12-08' })).error.code, 'CHECKOUT_WINDOW_EXPIRED');
+  const history = (await f.history()).data.items;
+  assert.equal(history[0].status, 'INCOMPLETE');
+  assert.equal(history[0].checkOut, null);
+  f.moveTo('2026-12-10T07:00:00Z');
+  assert.equal((await scan({ workDate: '2026-12-10' })).error.code, 'PREVIOUS_CHECKOUT_UNRESOLVED');
+  const { rows: [review] } = await f.pool.query('SELECT * FROM markora.reviews WHERE attendance_id = $1', [history[0].id]);
+  assert.equal(review.type, 'MISSING_OUT');
+  const { rows: [admin] } = await f.pool.query("SELECT id FROM markora.users WHERE organization_id = $1 AND role = 'SUPER_ADMIN'",
+    [f.org.id]);
+  // A4 writes final decisions; this local fixture represents an already resolved record.
+  await f.pool.query("UPDATE markora.attendance SET status = 'ABSENT', credit = 0 WHERE id = $1", [history[0].id]);
+  await f.pool.query("UPDATE markora.reviews SET state = 'RESOLVED', resolved_at = now(), resolved_by = $2 WHERE id = $1",
+    [review.id, admin.id]);
+  f.moveTo('2026-12-10T22:00:00Z');
+  assert.equal((await scan({ workDate: '2026-12-10' })).data.workDate, '2026-12-10');
+});
+
+test('overlapping work dates expose separate action targets and a duplicate OUT cannot close another date', async (t) => {
+  const f = await attendanceFixture(t, { openingTime: '22:00', closingTime: '06:00' });
+  const kiosk = await f.kiosk();
+  await f.approve();
+  await f.pool.query("UPDATE markora.outlet_schedules SET effective_to = '2026-12-08' WHERE outlet_id = $1", [f.branch.id]);
+  await f.pool.query(`
+    INSERT INTO markora.outlet_schedules (organization_id, outlet_id, effective_from, opening_time, closing_time, working_days)
+    VALUES ($1, $2, '2026-12-08', '09:00', '17:00', ARRAY[1,2,3,4,5,6,7])
+  `, [f.org.id, f.branch.id]);
+  const scan = async (options) => f.punch(f.proof(await kiosk.qr(), options));
+  f.moveTo('2026-12-07T22:00:00Z');
+  assert.equal((await scan()).status, 200);
+  f.moveTo('2026-12-08T09:00:00Z');
+  const summary = (await f.today()).data;
+  assert.deepEqual(summary.actionWorkDates, { OUT: '2026-12-07', IN: '2026-12-08' });
+  assert.equal(summary.workDate, '2026-12-07');
+  assert.equal((await scan({ workDate: '2026-12-08' })).status, 200);
+  assert.equal((await scan({ action: 'OUT', workDate: '2026-12-08' })).error.code, 'ATTENDANCE_DATE_CHANGED');
+  assert.equal((await scan({ action: 'OUT' })).status, 200);
+  assert.equal((await scan({ action: 'OUT' })).error.code, 'DUPLICATE_PUNCH');
+  assert.equal((await f.history()).data.items[0].checkOut, null);
+  assert.equal((await scan({ action: 'OUT', workDate: '2026-12-08' })).data.status, 'EARLY_OUT_PENDING');
+});
+
+test('holiday punches stay pending and history lazily opens exactly one missing-checkout review', async (t) => {
+  const f = await attendanceFixture(t);
+  const kiosk = await f.kiosk();
+  await f.approve();
+  await f.pool.query(`
+    INSERT INTO markora.outlet_holidays (organization_id, outlet_id, work_date, name)
+    VALUES ($1, $2, '2026-12-07', 'Holiday')
+  `, [f.org.id, f.branch.id]);
+  const scan = async (options) => f.punch(f.proof(await kiosk.qr(), options));
+  f.moveTo('2026-12-07T07:30:00Z');
+  assert.equal((await f.today()).data.status, 'HOLIDAY');
+  const entered = await scan();
+  assert.equal(entered.status, 200);
+  assert.equal(entered.data.late, false);
+  f.moveTo('2026-12-07T19:00:00Z');
+  const left = await scan({ action: 'OUT' });
+  assert.deepEqual([left.data.status, left.data.credit], ['HOLIDAY_WORK_PENDING', null]);
+  const report = await f.pool.query('SELECT type FROM markora.reviews WHERE attendance_id = $1', [left.data.id]);
+  assert.deepEqual(report.rows.map(({ type }) => type), ['HOLIDAY_WORK']);
+
+  f.moveTo('2026-12-08T10:00:00Z');
+  const late = await scan({ workDate: '2026-12-08' });
+  assert.equal(late.data.late, true);
+  f.moveTo('2026-12-08T23:00:00.001Z');
+  const [first, second] = await Promise.all([f.history(), f.history()]);
+  assert.equal(first.data.items[0].status, 'INCOMPLETE');
+  assert.equal(second.data.items[0].checkOut, null);
+  const missing = await f.pool.query('SELECT type FROM markora.reviews WHERE attendance_id = $1', [late.data.id]);
+  assert.deepEqual(missing.rows.map(({ type }) => type), ['MISSING_OUT']);
+  f.moveTo('2026-12-09T11:00:00Z');
+  assert.equal((await scan({ workDate: '2026-12-09' })).error.code, 'PREVIOUS_CHECKOUT_UNRESOLVED');
+});

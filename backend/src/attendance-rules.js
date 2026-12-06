@@ -1,5 +1,5 @@
 const earliestCheckInOffset = 30 * 60_000;
-const checkoutGracePeriod = 4 * 60 * 60_000;
+export const checkoutGracePeriod = 4 * 60 * 60_000;
 
 function checkoutWindowExpired(record, at) {
   return at.getTime() > record.scheduledEnd.getTime() + checkoutGracePeriod;
@@ -20,12 +20,20 @@ export function attendanceStateAt(schedule, record, at) {
   return { status: 'NOT_STARTED', credit: null };
 }
 
+function checkInOpensAt(schedule) {
+  return schedule.scheduledStart.getTime() - earliestCheckInOffset;
+}
+
+export function checkInWindowOpen(schedule, at) {
+  return at.getTime() >= checkInOpensAt(schedule) && at <= schedule.checkInDeadline;
+}
+
 // The caller resolves an eligible ordinary work date before using this decision.
 export function ordinaryCheckInDecision(schedule, previousRecords, at) {
   if (previousRecords.some((record) => record.workDate < schedule.workDate && needsCheckoutReview(record, at))) {
     return { blockedReason: 'PREVIOUS_CHECKOUT_UNRESOLVED' };
   }
-  if (at.getTime() < schedule.scheduledStart.getTime() - earliestCheckInOffset) {
+  if (at.getTime() < checkInOpensAt(schedule)) {
     return { blockedReason: 'CHECKIN_TOO_EARLY' };
   }
   if (at > schedule.checkInDeadline) return { blockedReason: 'CHECKIN_DEADLINE_PASSED' };

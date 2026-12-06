@@ -66,8 +66,8 @@ export function date(value, field) {
   return value;
 }
 
-export function localDate(timezone) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+export function localDate(timezone, at = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(at);
 }
 
 export function effectiveDate(value, today) {

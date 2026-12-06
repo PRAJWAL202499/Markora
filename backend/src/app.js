@@ -1,4 +1,5 @@
 import express from 'express';
+import { attendanceRouter } from './attendance.js';
 import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
 import { employeesRouter } from './employees.js';
@@ -40,6 +41,11 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
     app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
     app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
+    app.post('/api/v1/attendance/punch', (req, _res, next) => {
+      req.punchReceivedAt = now();
+      next();
+    });
+    app.use('/api/v1/attendance', attendanceRouter({ pool, webOrigin, qrSecret, now }));
   }
 
   app.use((_req, res) => apiError(res, 404, 'NOT_FOUND', 'Route not found.'));

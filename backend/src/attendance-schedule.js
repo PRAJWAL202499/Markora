@@ -1,27 +1,28 @@
-export async function resolveAttendanceSchedule(db, { organizationId, outletId, employeeId, workDate }) {
-  const { rows: [schedule] } = await db.query(`
+export async function resolveAttendanceSchedules(db, { organizationId, outletId, employeeId, workDates }) {
+  const { rows } = await db.query(`
     WITH effective_schedule AS (
-      SELECT $4::date AS work_date, o.timezone, s.late_allowance_minutes,
+      SELECT days.work_date, o.timezone, s.late_allowance_minutes,
         COALESCE(a.start_time_override, v.start_time, os.opening_time) AS start_time,
         COALESCE(a.end_time_override, v.end_time, os.closing_time) AS end_time,
-        (EXTRACT(ISODOW FROM $4::date) = ANY(os.working_days) AND h.id IS NULL) AS working_day
-      FROM markora.employees e
+        (EXTRACT(ISODOW FROM days.work_date) = ANY(os.working_days) AND h.id IS NULL) AS working_day
+      FROM unnest($4::date[]) AS days(work_date)
+      CROSS JOIN markora.employees e
       JOIN markora.outlets o ON o.organization_id = e.organization_id AND o.id = e.outlet_id
       JOIN markora.organization_settings s ON s.organization_id = e.organization_id
       JOIN markora.outlet_schedules os ON os.organization_id = e.organization_id AND os.outlet_id = e.outlet_id
-        AND daterange(os.effective_from, os.effective_to, '[)') @> $4::date
+        AND daterange(os.effective_from, os.effective_to, '[)') @> days.work_date
       LEFT JOIN markora.shift_assignments a ON a.organization_id = e.organization_id
         AND a.outlet_id = e.outlet_id AND a.employee_id = e.id
-        AND daterange(a.effective_from, a.effective_to, '[)') @> $4::date
+        AND daterange(a.effective_from, a.effective_to, '[)') @> days.work_date
       LEFT JOIN markora.shift_versions v ON v.organization_id = a.organization_id AND v.shift_id = a.shift_id
-        AND daterange(v.effective_from, v.effective_to, '[)') @> $4::date
+        AND daterange(v.effective_from, v.effective_to, '[)') @> days.work_date
       LEFT JOIN markora.outlet_holidays h ON h.organization_id = e.organization_id
-        AND h.outlet_id = e.outlet_id AND h.work_date = $4::date
+        AND h.outlet_id = e.outlet_id AND h.work_date = days.work_date
       WHERE e.organization_id = $1 AND e.outlet_id = $2 AND e.id = $3
         AND EXISTS (
           SELECT 1 FROM markora.employee_active_periods p
           WHERE p.organization_id = e.organization_id AND p.employee_id = e.id
-            AND daterange(p.active_from, p.active_to, '[)') @> $4::date
+            AND daterange(p.active_from, p.active_to, '[)') @> days.work_date
         )
     ), scheduled_instants AS (
       SELECT work_date, working_day, late_allowance_minutes,
@@ -35,6 +36,12 @@ export async function resolveAttendanceSchedule(db, { organizationId, outletId, 
       LEAST(scheduled_end, scheduled_start + make_interval(mins => late_allowance_minutes)) AS "checkInDeadline"
     FROM scheduled_instants
     WHERE scheduled_end > scheduled_start
-  `, [organizationId, outletId, employeeId, workDate]);
+    ORDER BY work_date DESC
+  `, [organizationId, outletId, employeeId, workDates]);
+  return rows;
+}
+
+export async function resolveAttendanceSchedule(db, { workDate, ...scope }) {
+  const [schedule] = await resolveAttendanceSchedules(db, { ...scope, workDates: [workDate] });
   return schedule ?? null;
 }

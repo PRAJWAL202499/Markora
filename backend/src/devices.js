@@ -23,7 +23,9 @@ function readPublicKey(pem) {
     try {
       const key = createPublicKey(pem);
       if (key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails.namedCurve === 'prime256v1') {
-        return key.export({ type: 'spki', format: 'der' });
+        // Normalize equivalent point encodings before fingerprinting the key.
+        const canonical = createPublicKey({ key: key.export({ format: 'jwk' }), format: 'jwk' });
+        return canonical.export({ type: 'spki', format: 'der' });
       }
     } catch {
       // Invalid SPKI is rejected below.
@@ -95,12 +97,12 @@ export function devicesRouter({ pool, webOrigin }) {
         const { rows: [device] } = await db.query(deviceQuery + ' AND d.id = $3', [...scope, id]);
         const actor = req.auth.user.id;
         if (approve && device.status === 'REVOKED') conflict('A revoked key cannot be approved.');
-        if (approve && device.status === 'APPROVED' || !approve && device.status === 'REVOKED') return device;
+        if ((approve && device.status === 'APPROVED') || (!approve && device.status === 'REVOKED')) return device;
         await db.query(`
           UPDATE markora.employee_devices
           SET status = 'REVOKED', revoked_at = clock_timestamp(), revoked_by = $4, revoke_reason = $5
           WHERE organization_id = $1 AND employee_id = $2
-            AND (id = $3 AND NOT $6::boolean OR status = 'APPROVED' AND $6)
+            AND ((id = $3 AND NOT $6::boolean) OR (status = 'APPROVED' AND $6))
         `, [scope[0], device.employeeId, id, actor, reason, approve]);
         if (approve) {
           await db.query(`

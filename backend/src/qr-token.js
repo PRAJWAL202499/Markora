@@ -21,7 +21,7 @@ export function issueQrToken(secret, kiosk, at) {
   return { qrToken: input + '.' + mac(secret, input).toString('base64url'), expiresAt: new Date(expiresAtMs) };
 }
 
-export function verifyQrToken(secret, token, receivedAt) {
+export function verifyQrToken(secret, token, receivedAt, employee) {
   const invalid = () => new ManagementError(400, 'QR_INVALID', 'Scan a valid attendance QR.');
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== header || !parts.every((part) => segment.test(part))) throw invalid();
@@ -44,6 +44,10 @@ export function verifyQrToken(secret, token, receivedAt) {
       || !Number.isSafeInteger(claims.issuedAtMs) || !Number.isSafeInteger(claims.expiresAtMs)
       || claims.issuedAtMs < 0 || claims.issuedAtMs > receivedAt.getTime()
       || claims.expiresAtMs <= claims.issuedAtMs || claims.expiresAtMs - claims.issuedAtMs > 30_000) throw invalid();
+  if (employee && employee.organization_id !== claims.organizationId) throw invalid();
+  if (employee && employee.outlet_id !== claims.outletId) {
+    throw new ManagementError(403, 'WRONG_OUTLET', 'Scan the QR at your assigned outlet.');
+  }
   if (receivedAt.getTime() >= claims.expiresAtMs) {
     throw new ManagementError(409, 'QR_EXPIRED', 'Scan the current attendance QR.');
   }

@@ -40,3 +40,11 @@ npm.cmd run test:integration
 ```
 
 The integration tests serve the real Express router and mock only the Brevo HTTP response. They never send email.
+
+## A3 device, kiosk and attendance integration
+
+Apply migrations 006–008 before starting this backend version. Set a dedicated `ATTENDANCE_QR_SECRET` in the API environment. Generate the value with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Keep it server-side. An API without the key can still serve A1 and A2 routes, while QR issuance is unavailable.
+
+The super admin registers a kiosk in its outlet and configures the refresh interval (5–30 seconds, default 30). Pair via the trusted web origin, then include credentials on kiosk QR reads. For local development use `localhost` for both web and API. Use HTTPS for production. Employees use mobile Bearer sessions and approved device keys. Use the action-specific work date from `/attendance/me/today` in the signed request.
+
+See the [A3 technical contract](../docs/A3_TECHNICAL_PROPOSAL.md) and [signing vector](../docs/A3_SIGNING_VECTOR.json) for the wire format and client handoff.

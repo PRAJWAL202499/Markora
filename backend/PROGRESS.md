@@ -52,6 +52,13 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - Files: migration 007, `src/{app,config,kiosks,qr-token,settings}.js`, `.env.example`, and kiosk/config tests. Configure `ATTENDANCE_QR_SECRET` on the API server to enable QR issuance.
 - `npm.cmd test` passed 7/7. `node --test test/kiosks.integration.js test/devices.integration.js` passed 2/2 on disposable PostgreSQL, including concurrent pairing, scope, expiry, cookie attributes and settings bounds. Next: attendance persistence and punch acceptance.
 
+## A3 stage 9 — signed punches and personal attendance
+
+- Migration 008 adds attendance and review storage. Employee today, punch and history endpoints are ready. Punches verify the approved key and scoped QR, use the signed work-date target and serialize attendance, review and replay receipt writes. History and today detect missing checkout after the grace period. Early and holiday work preserve actual timestamps for review.
+- Files: migration 008, `src/attendance*.js`, route wiring, small scope/key helpers, attendance integration tests, and backend README.
+- `npm.cmd test` passed 7/7. `npm.cmd run test:integration` passed 24/24 on disposable PostgreSQL, including tampered and expired QR, cross-tenant and wrong-outlet scans, replay and rollback, overlapping and overnight work dates, holidays, missing checkout, and A1/A2 regressions.
+- Next: apply migrations 006–008 to hosted Supabase and verify schema/TLS and anonymous route guards without writing test data. Real-phone and client integration are pending.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.
