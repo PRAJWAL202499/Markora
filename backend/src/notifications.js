@@ -13,6 +13,10 @@ const events = `
   SELECT 'DEVICE_APPROVAL', d.id, d.created_at FROM markora.employee_devices d
   JOIN markora.employees e ON (e.organization_id,e.id) = (d.organization_id,d.employee_id)
   WHERE d.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2)
+  UNION ALL
+  SELECT n.type, n.related_id, n.created_at FROM markora.notifications n
+  WHERE n.organization_id = $1 AND n.recipient_user_id = $3 AND $2::uuid IS NULL
+    AND n.type = 'EXPORT_FAILURE'
 `;
 const recipientFilter = `n.organization_id = $1 AND n.recipient_user_id = $3
   AND (n.type, n.related_id) IN (SELECT type, related_id FROM events)`;

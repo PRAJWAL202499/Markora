@@ -2,6 +2,12 @@
 
 Branch `prajwal`. A1–A4 are complete. Hosted Supabase is at migration 010. A5 recovery and deployment preparation are complete locally.
 
+## A5 stage 6 — scheduled exports, history and retry
+
+- Added weekly settings, persisted catch-up for weekly and monthly periods, protected `POST /internal/exports/run`, and shared report CSV generation. Overnight checkout windows can defer an export. Dropbox uploads overwrite a stable path. History and retries are super-admin scoped. Failed jobs create in-app alerts.
+- `node --test test/dropbox.integration.js test/kiosks.integration.js test/attendance-reports.integration.js` passed 5/5 using disposable PostgreSQL 18 and mocked Dropbox HTTPS. Covered missed runs, overlapping triggers, month boundary, checkout deferral, ambiguous upload success followed by retry, and notification scope.
+- Files: `src/{app,attendance-reports,dropbox-client,export-jobs,export-routes,export-schedule,notifications,server,settings}.js`, the Dropbox test and this log. Next: historical correction refresh and production handoff. No additional migration.
+
 ## A5 stage 5 — tenant Dropbox OAuth
 
 - Added migration 011, per-organization OAuth connection/disconnect, ten-minute single-use state bound to the initiating web session, and AES-GCM encrypted refresh tokens bound to the tenant. Status reads the stored connection and scheduling cursors.

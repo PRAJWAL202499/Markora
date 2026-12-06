@@ -4,6 +4,8 @@ const oauthScope = 'files.content.write';
 const tokenEndpoint = 'https://api.dropboxapi.com/oauth2/token';
 const dropboxTimeout = 5000;
 
+export class DropboxError extends Error {}
+
 export function dropboxConfig(env, webOrigin) {
   const { DROPBOX_APP_KEY: appKey, DROPBOX_APP_SECRET: appSecret, DROPBOX_REDIRECT_URI: redirectUri,
     DROPBOX_SETTINGS_URL: settingsUrl, DROPBOX_TOKEN_KEY: tokenKey } = env;
@@ -47,7 +49,7 @@ export function createDropboxClient(config, send = fetch) {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(response.status === 400 || response.status === 401
+      throw new DropboxError(response.status === 400 || response.status === 401
         ? 'Dropbox authorization failed. Reconnect the account.'
         : 'Dropbox is temporarily unavailable. Try again later.');
     }
@@ -87,11 +89,49 @@ export function createDropboxClient(config, send = fetch) {
       return { accountId, encrypted: encrypt(org, refreshToken) };
     },
     async accessToken(org, encrypted) {
+      let refresh;
+      try {
+        refresh = decrypt(org, encrypted);
+      } catch {
+        throw new DropboxError('Stored Dropbox authorization could not be read. Reconnect the account.');
+      }
       const { access_token: accessToken } = await tokenRequest({
-        grant_type: 'refresh_token', refresh_token: decrypt(org, encrypted),
+        grant_type: 'refresh_token', refresh_token: refresh,
       });
       if (typeof accessToken !== 'string' || !accessToken) throw new Error('Dropbox did not return an access token.');
       return accessToken;
+    },
+    async upload(accessToken, path, body) {
+      const signal = AbortSignal.timeout(12_000);
+      const headers = { Authorization: 'Bearer ' + accessToken };
+      const segments = path.split('/').slice(1, -1);
+      let folder = '';
+      for (const segment of segments) {
+        folder += '/' + segment;
+        const response = await send('https://api.dropboxapi.com/2/files/create_folder_v2', {
+          method: 'POST', redirect: 'error', signal,
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: folder, autorename: false }),
+        });
+        if (response.status === 409) {
+          const result = await response.json().catch(() => null);
+          const reason = result?.error?.path;
+          if (reason?.['.tag'] === 'conflict' && reason.conflict?.['.tag'] === 'folder') continue;
+          throw new DropboxError('Dropbox archive folder conflicts with an existing file.');
+        }
+        await response.body?.cancel();
+        if (!response.ok) throw new DropboxError('Dropbox could not create the archive folder.');
+      }
+      const response = await send('https://content.dropboxapi.com/2/files/upload', {
+        method: 'POST', redirect: 'error', signal,
+        headers: {
+          ...headers, 'Content-Type': 'application/octet-stream',
+          'Dropbox-API-Arg': JSON.stringify({ path, mode: 'overwrite', autorename: false }),
+        },
+        body: Buffer.from(body, 'utf8'),
+      });
+      await response.body?.cancel();
+      if (!response.ok) throw new DropboxError('Dropbox could not write the report. Retry the export.');
     },
   };
 }

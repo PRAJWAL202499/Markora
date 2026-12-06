@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { attendanceScope, dateRange, scopeFilter } from './admin-attendance.js';
 import { attendanceWithSchedule, markExpired } from './attendance-records.js';
-import { attendanceStateAt } from './attendance-rules.js';
+import { attendanceStateAt, checkoutGracePeriod } from './attendance-rules.js';
 import { resolveAttendanceScheduleRows } from './attendance-schedule.js';
 import { createWorkbook, xlsxType } from './employee-xlsx.js';
 import { adminRoles, date, invalid, localDate, managementErrors, pageOptions } from './management.js';
@@ -121,14 +121,39 @@ function csvCell(value) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-async function sendDownload(res, format, filename, columns, records) {
-  const rows = [Object.values(columns), ...records.map((record) => Object.keys(columns).map((key) => {
+function reportRows(columns, records) {
+  return [Object.values(columns), ...records.map((record) => Object.keys(columns).map((key) => {
     const value = record[key];
     return value instanceof Date ? value.toISOString() : value ?? '';
   }))];
+}
+
+function csv(rows) {
+  return '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function byWorkDate(a, b) {
+  return a.workDate.localeCompare(b.workDate) || a.employeeCode.localeCompare(b.employeeCode);
+}
+
+export async function archiveCsv(db, job, at) {
+  const { organization_id: org, periodStart, periodEnd, type } = job;
+  const { rows: [{ closedAfter }] } = await db.query(`SELECT max(($2::date + 1)::timestamp AT TIME ZONE timezone)
+    AS "closedAfter" FROM markora.outlets WHERE organization_id = $1`, [org, periodEnd]);
+  if (closedAfter && at < closedAfter) return { readyAt: closedAfter };
+  const days = await reportDays(db, [org, null, null], [periodStart, periodEnd], at);
+  // Checkout is allowed through its inclusive deadline, including on holidays.
+  const latest = days.reduce((end, day) => Math.max(end, +day.scheduledEnd + checkoutGracePeriod + 1), 0);
+  if (latest > at) return { readyAt: new Date(latest) };
+  if (type === 'MONTHLY') return { body: csv(reportRows(monthColumns, monthlyRows(days, periodStart.slice(0, 7)))) };
+  return { body: csv(reportRows(dailyColumns, days.sort(byWorkDate))) };
+}
+
+async function sendDownload(res, format, filename, columns, records) {
+  const rows = reportRows(columns, records);
   res.attachment(filename + '.' + format);
   if (format === 'xlsx') return res.type(xlsxType).send(await createWorkbook(rows, 'Attendance'));
-  return res.type('text/csv; charset=utf-8').send('\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n');
+  return res.type('text/csv; charset=utf-8').send(csv(rows));
 }
 
 function downloadFormat(query) {
@@ -165,7 +190,7 @@ export function attendanceReportsRouter({ pool, webOrigin, now }) {
     const format = downloadFormat(req.query);
     const scope = await attendanceScope(pool, req);
     const rows = await reportDays(pool, scope, range, now());
-    rows.sort((a, b) => a.workDate.localeCompare(b.workDate) || a.employeeCode.localeCompare(b.employeeCode));
+    rows.sort(byWorkDate);
     return sendDownload(res, format, 'attendance-' + range.join('-to-'), dailyColumns, rows);
   });
 

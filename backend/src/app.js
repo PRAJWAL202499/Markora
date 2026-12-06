@@ -7,6 +7,7 @@ import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
 import { dropboxRouter } from './dropbox-routes.js';
 import { employeesRouter } from './employees.js';
+import { exportsRouter, scheduledExportHandler } from './export-routes.js';
 import { apiError } from './http.js';
 import { kiosksRouter } from './kiosks.js';
 import { notificationsRouter } from './notifications.js';
@@ -15,7 +16,8 @@ import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
 
 export function createApp({
-  webOrigin, trustProxyHops = 0, pool, sendVerification, sendRecovery, dropbox, qrSecret, now = () => new Date(),
+  webOrigin, trustProxyHops = 0, pool, sendVerification, sendRecovery, dropbox, exportTriggerSecret,
+  qrSecret, now = () => new Date(),
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -42,13 +44,15 @@ export function createApp({
   });
   app.use(express.json({ limit: '16kb' }));
   if (pool) {
+    app.post('/internal/exports/run', scheduledExportHandler({ pool, dropbox, exportTriggerSecret, now }));
     app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification, sendRecovery }));
     app.use('/api/v1/outlets', outletsRouter({ pool, webOrigin }));
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
     app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
     app.use('/api/v1/dropbox', dropboxRouter({ pool, webOrigin, dropbox, now }));
-    app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
+    app.use('/api/v1/exports', exportsRouter({ pool, webOrigin, now }));
+    app.use('/api/v1/settings', settingsRouter({ pool, webOrigin, now }));
     app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
     app.use('/api/v1/reports', attendanceReportsRouter({ pool, webOrigin, now }));
     app.use('/api/v1/notifications', notificationsRouter({ pool, webOrigin, now }));
