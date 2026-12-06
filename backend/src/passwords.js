@@ -17,6 +17,11 @@ export async function hashPassword(password) {
   return `scrypt-v1:${salt.toString('hex')}:${key.toString('hex')}`;
 }
 
+export async function generateTemporaryPassword() {
+  const temporaryPassword = randomBytes(18).toString('base64url');
+  return { temporaryPassword, passwordHash: await hashPassword(temporaryPassword) };
+}
+
 export async function matchesPassword(password, storedHash) {
   const match = format.exec(storedHash ?? '');
   const [, saltHex, digestHex] = match ?? format.exec(dummyHash);

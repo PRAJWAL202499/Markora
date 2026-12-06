@@ -44,6 +44,12 @@ export function label(value, field, max = 150) {
   return value.trim();
 }
 
+export function validateFullName(value) {
+  const name = label(value, 'fullName');
+  if (!/\p{L}/u.test(name) || /[\ufffe\uffff]/u.test(name)) invalid('fullName must contain valid name text.');
+  return name;
+}
+
 export function uuid(value, field) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)) {
     invalid(field + ' must be a valid ID.');

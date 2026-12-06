@@ -2,14 +2,14 @@ import { Router } from 'express';
 import { transaction } from './db.js';
 import {
   actorScope, adminRoles, clockTime, conflict, effectiveDate, fields, getOutlet, invalid,
-  label, localDate, managementErrors, missing, selectedOutlet, sendPage, setVersion, uuid,
+  label, localDate, managementErrors, missing, selectedOutlet, sendPage, setVersion, uuid, validateFullName,
 } from './management.js';
+import { generateTemporaryPassword } from './passwords.js';
 import { authorize, requireSession } from './session.js';
 import { employeeImportRoutes } from './employee-import.js';
 import { getShift, shiftTimesAt } from './shifts.js';
 import {
-  createEmployees, creationTarget, employeeName, passwordForEmployee, recordOutcome,
-  requestIdentifier, reserveRequest,
+  createEmployees, creationTarget, recordOutcome, requestIdentifier, reserveRequest,
 } from './employee-creation.js';
 
 const employeeSql = 'SELECT e.id, e.employee_code AS "employeeCode", e.full_name AS "fullName", u.username,'
@@ -123,12 +123,12 @@ export function employeesRouter({ pool, webOrigin }) {
     const body = fields(req.body, ['fullName', 'outletId', 'shiftId', 'requestId']);
     const outletId = selectedOutlet(req, body.outletId, true);
     const shiftId = uuid(body.shiftId, 'shiftId');
-    const fullName = employeeName(body.fullName);
+    const fullName = validateFullName(body.fullName);
     const requestId = requestIdentifier(body.requestId);
     const actor = req.auth.user;
     const scope = actorScope(req);
     await creationTarget(pool, scope, outletId, shiftId);
-    const password = await passwordForEmployee();
+    const password = await generateTemporaryPassword();
     const result = await transaction(pool, async (db) => {
       await reserveRequest(db, actor, manualOperation, requestId, [outletId, shiftId, fullName]);
       const target = await creationTarget(db, scope, outletId, shiftId);
@@ -143,7 +143,7 @@ export function employeesRouter({ pool, webOrigin }) {
     const id = uuid(req.params.id, 'id');
     const body = fields(req.body, ['fullName', ...assignmentFields, 'effectiveFrom']);
     const changesAssignment = assignmentFields.some((field) => Object.hasOwn(body, field));
-    const fullName = body.fullName === undefined ? undefined : employeeName(body.fullName);
+    const fullName = body.fullName === undefined ? undefined : validateFullName(body.fullName);
     if (!changesAssignment && fullName === undefined) invalid('No employee changes supplied.');
     if (!changesAssignment && body.effectiveFrom !== undefined) invalid('effectiveFrom requires an assignment change.');
     const scope = actorScope(req);
@@ -181,7 +181,7 @@ export function employeesRouter({ pool, webOrigin }) {
     const scope = actorScope(req);
     const visible = await readEmployee(pool, scope, id);
     if (!visible) missing('Employee');
-    const { temporaryPassword, passwordHash } = await passwordForEmployee();
+    const { temporaryPassword, passwordHash } = await generateTemporaryPassword();
     await transaction(pool, async (db) => {
       const employee = await employeeForUpdate(db, scope, id);
       await db.query(

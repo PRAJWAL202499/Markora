@@ -11,6 +11,7 @@ import { exportsRouter, scheduledExportHandler } from './export-routes.js';
 import { apiError } from './http.js';
 import { kiosksRouter } from './kiosks.js';
 import { notificationsRouter } from './notifications.js';
+import { outletAdminsRouter } from './outlet-admins.js';
 import { outletsRouter } from './outlets.js';
 import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
@@ -47,6 +48,7 @@ export function createApp({
     app.post('/internal/exports/run', scheduledExportHandler({ pool, dropbox, exportTriggerSecret, now }));
     app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification, sendRecovery }));
     app.use('/api/v1/outlets', outletsRouter({ pool, webOrigin }));
+    app.use('/api/v1/outlet-admins', outletAdminsRouter({ pool, webOrigin }));
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
     app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
