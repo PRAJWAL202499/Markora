@@ -5,6 +5,7 @@ import {
   label, localDate, managementErrors, missing, selectedOutlet, sendPage, setVersion, uuid,
 } from './management.js';
 import { authorize, requireSession } from './session.js';
+import { employeeImportRoutes } from './employee-import.js';
 import { getShift, shiftTimesAt } from './shifts.js';
 import {
   createEmployees, creationTarget, employeeName, passwordForEmployee, recordOutcome,
@@ -98,6 +99,7 @@ async function changeActive(db, employee, active) {
 export function employeesRouter({ pool, webOrigin }) {
   const router = Router();
   router.use(requireSession(pool, webOrigin), authorize({ roles: adminRoles }));
+  employeeImportRoutes(router, pool);
 
   router.get('/', async (req, res) => {
     const scope = actorScope(req);

@@ -19,6 +19,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     if (origin) {
       res.set('Access-Control-Allow-Origin', origin);
       res.set('Access-Control-Allow-Credentials', 'true');
+      res.set('Access-Control-Expose-Headers', 'Content-Disposition');
     }
     if (req.method === 'OPTIONS' && origin) {
       res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');

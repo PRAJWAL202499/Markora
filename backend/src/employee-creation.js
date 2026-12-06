@@ -5,7 +5,7 @@ import { getShift, shiftTimesAt } from './shifts.js';
 
 export function employeeName(value) {
   const name = label(value, 'fullName');
-  if (!/\p{L}/u.test(name)) invalid('fullName must contain a letter.');
+  if (!/\p{L}/u.test(name) || /[\ufffe\uffff]/u.test(name)) invalid('fullName must contain valid name text.');
   return name;
 }
 
