@@ -2,6 +2,13 @@
 
 Branch `prajwal`. A1–A4 backend implementation is complete. Supabase has migrations 001–010.
 
+## A5 stage 2 — Brevo password recovery
+
+- Implemented verified super-admin recovery through Brevo HTTPS, generic forgot-password responses, rate limits, and hashed single-use 15-minute reset tokens. Reset revokes prior sessions and consumes outstanding reset links.
+- `npm.cmd test` passed 7/7 with loopback access. `node --test test/auth.integration.js test/attendance.integration.js` passed 15/15 using disposable local PostgreSQL 18. Brevo responses were mocked.
+- Files: `src/{app,auth,password-recovery,server,verification}.js`, `test/auth.integration.js`, `.env.example`, `README.md` and this log. No schema or shared contract change.
+- Next: Dropbox/export implementation after shared A5 scheduling and schema decisions are confirmed. Live verification and recovery need Brevo credentials and a test inbox. Setup and acceptance steps are in the README.
+
 ## A5 stage 1 — bulk attendance contract
 
 - Updated `docs/API_CONTRACT.md` to match the A4 preview parameters, including optional shift filtering. Bulk marking preserves punch timestamps. Timestamp corrections use the individual attendance or review route.

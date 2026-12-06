@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { transaction } from './db.js';
 import { apiError } from './http.js';
+import { preparePasswordReset, resetPassword, sendPasswordReset } from './password-recovery.js';
 import { hashPassword, matchesPassword, validNewPassword, validPasswordInput } from './passwords.js';
 import { authorize, cookieOptions, publicUser, randomToken, requireSession, sessionCookie, tokenHash } from './session.js';
 import { createVerificationToken, prepareResend, verifyEmail } from './verification.js';
@@ -12,6 +13,7 @@ const normalize = (value) => typeof value === 'string' ? value.trim().toLowerCas
 const usernamePattern = /^[a-z0-9._-]{1,64}$/;
 const codePattern = /^[a-z0-9-]{1,64}$/;
 const emailPattern = /^[^\s@\u0000-\u001f\u007f]+@[^\s@\u0000-\u001f\u007f]+\.[^\s@\u0000-\u001f\u007f]+$/;
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 const invalid = (res, fields) => apiError(res, 400, 'INVALID_INPUT', 'Check the highlighted fields.', fields);
 const invalidCredentials = (res) => apiError(res, 401, 'INVALID_CREDENTIALS', 'Credentials are incorrect.');
@@ -34,7 +36,7 @@ async function findLoginUser(db, code, username, lock = false) {
   return user;
 }
 
-export function authRouter({ pool, webOrigin, sendVerification }) {
+export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) {
   const router = Router();
   const signedIn = requireSession(pool, webOrigin);
   const allowPasswordChange = authorize({ allowPasswordChange: true });
@@ -156,9 +158,40 @@ export function authRouter({ pool, webOrigin, sendVerification }) {
     return res.json({ data: { ok: true } });
   });
 
+  router.post('/forgot-password', limit(quarterHour, 8), async (req, res) => {
+    const organizationCode = normalize(req.body?.organizationCode);
+    const email = normalize(req.body?.email);
+    const fields = {};
+    if (!codePattern.test(organizationCode)) fields.organizationCode = 'Enter an organization code.';
+    if (email.length > 254 || !emailPattern.test(email)) fields.email = 'Enter a valid email address.';
+    if (Object.keys(fields).length) return invalid(res, fields);
+
+    // Keep vendor response time and status out of the public response.
+    const pending = sendRecovery && await preparePasswordReset(pool, organizationCode, email);
+    if (pending) {
+      void sendPasswordReset(pool, sendRecovery, pending).catch(() => {
+        console.warn('Password recovery email handling failed.');
+      });
+    }
+    return res.json({ data: { ok: true } });
+  });
+
+  router.post('/reset-password', limit(quarterHour, 15), async (req, res) => {
+    const { token, newPassword } = req.body ?? {};
+    const fields = {};
+    if (typeof token !== 'string' || !tokenPattern.test(token)) fields.token = 'This reset link is invalid or expired.';
+    if (!validNewPassword(newPassword)) fields.newPassword = 'Use 15–128 characters.';
+    if (Object.keys(fields).length) return invalid(res, fields);
+    if (!(await resetPassword(pool, token, newPassword))) {
+      return invalid(res, { token: 'This reset link is invalid or expired.' });
+    }
+    res.clearCookie(sessionCookie, cookieOptions);
+    return res.json({ data: { ok: true } });
+  });
+
   router.post('/verify-email', limit(quarterHour, 15), async (req, res) => {
     const { token } = req.body ?? {};
-    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token) || !(await verifyEmail(pool, token))) {
+    if (typeof token !== 'string' || !tokenPattern.test(token) || !(await verifyEmail(pool, token))) {
       return invalid(res, { token: 'This verification link is invalid or expired.' });
     }
     return res.json({ data: { ok: true } });

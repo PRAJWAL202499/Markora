@@ -1,15 +1,15 @@
 import { transaction } from './db.js';
 import { randomToken, tokenHash } from './session.js';
 
-export function verificationSender(env, webOrigin, fetchEmail = fetch) {
-  const { BREVO_API_KEY: key, BREVO_SENDER_EMAIL: sender, EMAIL_VERIFICATION_URL: link } = env;
+function brevoSender(env, webOrigin, fetchEmail, linkVariable, subject, message) {
+  const { BREVO_API_KEY: key, BREVO_SENDER_EMAIL: sender, [linkVariable]: link } = env;
   if (!key && !sender && env.NODE_ENV !== 'production') return async () => false;
   if (!key || !sender || !URL.canParse(link)) {
-    throw new Error('Configure BREVO_API_KEY, BREVO_SENDER_EMAIL and EMAIL_VERIFICATION_URL together.');
+    throw new Error('Configure BREVO_API_KEY, BREVO_SENDER_EMAIL and ' + linkVariable + ' together.');
   }
   const target = new URL(link);
   if (target.origin !== webOrigin || target.username || target.password) {
-    throw new Error('EMAIL_VERIFICATION_URL must use WEB_ORIGIN.');
+    throw new Error(linkVariable + ' must use WEB_ORIGIN.');
   }
 
   return async (email, token) => {
@@ -22,8 +22,8 @@ export function verificationSender(env, webOrigin, fetchEmail = fetch) {
         body: JSON.stringify({
           sender: { name: 'Markora', email: sender },
           to: [{ email }],
-          subject: 'Verify your Markora recovery email',
-          textContent: `Verify your recovery email within 24 hours using this link:\n${verificationLink}`,
+          subject,
+          textContent: message + '\n' + verificationLink,
         }),
         redirect: 'error',
         signal: AbortSignal.timeout(5000),
@@ -34,6 +34,16 @@ export function verificationSender(env, webOrigin, fetchEmail = fetch) {
       return false;
     }
   };
+}
+
+export function verificationSender(env, webOrigin, fetchEmail = fetch) {
+  return brevoSender(env, webOrigin, fetchEmail, 'EMAIL_VERIFICATION_URL', 'Verify your Markora recovery email',
+    'Verify your recovery email within 24 hours using this link:');
+}
+
+export function recoverySender(env, webOrigin, fetchEmail = fetch) {
+  return brevoSender(env, webOrigin, fetchEmail, 'PASSWORD_RESET_URL', 'Reset your Markora password',
+    'Reset your password within 15 minutes using this link. If you did not request it, ignore this email:');
 }
 
 export async function createVerificationToken(db, organizationId, userId) {

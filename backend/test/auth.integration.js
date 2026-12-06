@@ -7,7 +7,7 @@ import { migrate } from '../src/migrate.js';
 import { hashPassword } from '../src/passwords.js';
 import { seedDevelopment } from '../src/seed.js';
 import { tokenHash } from '../src/session.js';
-import { verificationSender } from '../src/verification.js';
+import { recoverySender, verificationSender } from '../src/verification.js';
 import { testPool } from './test-database.js';
 
 const webOrigin = 'http://localhost:5173';
@@ -21,11 +21,13 @@ async function start(t) {
   const deliveries = [];
   const control = { deliveryStatus: 201 };
   const apiKey = secret();
-  const sendVerification = verificationSender({
+  const emailEnv = {
     BREVO_API_KEY: apiKey,
     BREVO_SENDER_EMAIL: 'sender@example.test',
     EMAIL_VERIFICATION_URL: `${webOrigin}/verify-email`,
-  }, webOrigin, async (url, options) => {
+    PASSWORD_RESET_URL: `${webOrigin}/reset-password`,
+  };
+  const fetchEmail = async (url, options) => {
     const body = JSON.parse(options.body);
     const link = new URL(body.textContent.split('\n').at(-1));
     deliveries.push({
@@ -34,9 +36,11 @@ async function start(t) {
       token: new URLSearchParams(link.hash.slice(1)).get('token'),
     });
     return new Response(null, { status: control.deliveryStatus });
-  });
+  };
+  const sendVerification = verificationSender(emailEnv, webOrigin, fetchEmail);
+  const sendRecovery = recoverySender(emailEnv, webOrigin, fetchEmail);
 
-  const server = createApp({ pool, webOrigin, sendVerification }).listen(0, '127.0.0.1');
+  const server = createApp({ pool, webOrigin, sendVerification, sendRecovery }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
@@ -228,6 +232,67 @@ test('login rate limiting returns the shared error envelope', async (t) => {
   assert.equal(limited.status, 429);
   assert.equal(limited.error.code, 'RATE_LIMITED');
   assert.ok(limited.headers.has('retry-after'));
+});
+
+test('password recovery is tenant scoped, stays generic and consumes tokens once within 15 minutes', async (t) => {
+  const { pool, request, register, login, deliveries, control } = await start(t);
+  const owner = await register();
+  const other = await register();
+  const verification = deliveries[0].token;
+  const forgot = (organizationCode, email = owner.email) =>
+    request('/forgot-password', { body: { organizationCode, email } });
+  const reset = (token, newPassword) => request('/reset-password', { body: { token, newPassword } });
+  assert.deepEqual((await forgot(owner.organizationCode)).data, { ok: true });
+  assert.equal(deliveries.length, 2);
+  assert.equal((await reset(verification, secret())).status, 400);
+  assert.equal((await request('/verify-email', { body: { token: verification } })).status, 200);
+  assert.deepEqual((await forgot(other.organizationCode)).data, { ok: true });
+  assert.deepEqual((await forgot(owner.organizationCode, 'unknown@example.test')).data, { ok: true });
+  assert.equal(deliveries.length, 2);
+
+  control.deliveryStatus = 503;
+  assert.deepEqual((await forgot(owner.organizationCode)).data, { ok: true });
+  const failed = deliveries.at(-1);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const { rows: [row] } = await pool.query('SELECT used_at FROM markora.auth_tokens WHERE token_hash = $1',
+      [tokenHash(failed.token)]);
+    if (row?.used_at) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal((await reset(failed.token, secret())).status, 400);
+
+  control.deliveryStatus = 201;
+  const started = Date.now();
+  const requests = await Promise.all([forgot(owner.organizationCode, owner.email.toUpperCase()), forgot(owner.organizationCode)]);
+  assert.deepEqual(requests.map(({ data }) => data), [{ ok: true }, { ok: true }]);
+  assert.equal(deliveries.length, 4);
+  const expired = deliveries.at(-1);
+  assert.equal(expired.link.pathname, '/reset-password');
+  assert.equal(expired.link.search, '');
+  const { rows: [stored] } = await pool.query(`SELECT token_hash, user_id, expires_at FROM markora.auth_tokens
+    WHERE token_hash = $1 AND purpose = 'RESET'`, [tokenHash(expired.token)]);
+  assert.equal(stored.user_id, owner.userId);
+  assert.notEqual(stored.token_hash, expired.token);
+  assert.ok(+stored.expires_at >= started + 899_000 && +stored.expires_at <= Date.now() + 900_000);
+  assert.equal((await request('/verify-email', { body: { token: expired.token } })).status, 400);
+  await pool.query("UPDATE markora.auth_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = $1",
+    [stored.token_hash]);
+  assert.equal((await reset(expired.token, secret())).status, 400);
+
+  const previouslySignedIn = (await login(owner.organizationCode, 'owner', owner.password)).data.accessToken;
+  const otherSession = (await login(other.organizationCode, 'owner', other.password)).data.accessToken;
+  assert.deepEqual((await forgot(owner.organizationCode)).data, { ok: true });
+  const { token } = deliveries.at(-1);
+  assert.notEqual(token, expired.token);
+  const password = secret();
+  const results = await Promise.all([reset(token, password), reset(token, password)]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 400]);
+  assert.equal((await request('/me', { method: 'GET', bearer: previouslySignedIn })).status, 401);
+  assert.equal((await request('/me', { method: 'GET', bearer: otherSession })).status, 200);
+  assert.equal((await login(owner.organizationCode, 'owner', owner.password)).status, 401);
+  assert.equal((await login(owner.organizationCode, 'owner', password)).status, 200);
+  assert.equal((await forgot(owner.organizationCode)).status, 200);
+  assert.equal((await forgot(owner.organizationCode)).status, 429);
 });
 
 test('development seed is repeatable and includes duplicate usernames and overnight shifts', async (t) => {

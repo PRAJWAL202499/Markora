@@ -29,7 +29,7 @@ The seeds start with `SEED_PASSWORD`. Employee accounts require a password chang
 - Browser requests use `client: "web"` at login and `credentials: "include"` when calling the API. The secure HTTP-only cookie needs same-site web and API URLs, or a same-origin reverse proxy. Cookie writes require the configured `WEB_ORIGIN`.
 - Mobile login uses `client: "mobile"` and returns `accessToken` and `expiresAt`. Use `Authorization: Bearer <accessToken>` on subsequent requests. Sessions expire in 12 hours.
 - Recovery email is unverified until `POST /auth/verify-email` consumes its one-use token. The configured web URL receives the token in its `#token=...` fragment. The web client should read the fragment and submit `{ "token": "…" }` to the API.
-- In development, blank Brevo settings leave recovery emails unverified while enrollment and login still work. If delivery fails, registration still returns the organization code and the super admin can request another verification email. A failed resend returns HTTP 503. For live delivery, configure `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and `EMAIL_VERIFICATION_URL` together. Get the API key under **Settings → SMTP & API → API Keys & MCP** and use a verified sender. Live delivery and forgot/reset password testing are scheduled for A5.
+- In development, blank Brevo settings leave recovery emails unverified while enrollment and login still work. If delivery fails, registration still returns the organization code and the super admin can request another verification email. A failed resend returns HTTP 503. See [Brevo setup and live acceptance](#brevo-setup-and-live-acceptance).
 
 ## Tests
 
@@ -40,6 +40,16 @@ npm.cmd run test:integration
 ```
 
 The integration tests serve the real Express router and mock only the Brevo HTTP response. They never send email.
+
+## Brevo setup and live acceptance
+
+1. In Brevo, open **Settings → Senders, Domains & Dedicated IPs → Senders**. Add a sender you control and complete Brevo's verification or domain authentication. Set `BREVO_SENDER_EMAIL` to that verified address. [Brevo sender setup](https://developers.brevo.com/docs/getting-started-with-senders-and-domains)
+2. In **Settings → SMTP & API → API Keys & MCP**, create an API key for Markora. Copy it directly into the server's `BREVO_API_KEY` setting. Use the HTTPS API key from this page. [Brevo transactional email API](https://developers.brevo.com/docs/send-a-transactional-email)
+3. Set `EMAIL_VERIFICATION_URL` and `PASSWORD_RESET_URL` to the verification and reset pages on `WEB_ORIGIN`. For local API-only acceptance, the example URLs can be used and the tokens read from the address bar even if the web pages are pending. Keep `backend/.env` private and put production values in Render's environment.
+4. Start the API with a disposable local database and register a test super admin using an inbox you control. Open the verification email, read the `#token=…` fragment and submit it to `POST /auth/verify-email` as `{ "token": "…" }`. Confirm that repeating the request returns 400. Use `POST /auth/resend-verification` with a signed-in super-admin session if delivery failed.
+5. Sign in and retain one session for the revocation check. Call `POST /auth/forgot-password` with `organizationCode` and `email`. It returns `{ "data": { "ok": true } }` for valid input regardless of account eligibility or mail delivery. Confirm the reset email arrives, and submit its token and `newPassword` to `POST /auth/reset-password` within 15 minutes. Confirm a second use returns 400, the retained session returns 401 from `/auth/me`, the old password fails, and the new password signs in. Request a second link, wait more than 15 minutes, and confirm the expired link returns 400. Enter passwords and tokens in a private local API client or masked prompt and exclude them from screenshots, transcripts and logs.
+
+The B5 web client needs verification, forgot-password and reset-password pages. Read the token from the link fragment, remove it from the URL with `history.replaceState`, and submit it in the JSON request body. Offer recovery to super admins. Display a generic confirmation on forgot-password and return to sign-in after a successful reset.
 
 ## A3 device, kiosk and attendance integration
 

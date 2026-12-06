@@ -13,7 +13,7 @@ import { outletsRouter } from './outlets.js';
 import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
 
-export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification, qrSecret, now = () => new Date() } = {}) {
+export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification, sendRecovery, qrSecret, now = () => new Date() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -38,7 +38,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
   });
   app.use(express.json({ limit: '16kb' }));
   if (pool) {
-    app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification }));
+    app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification, sendRecovery }));
     app.use('/api/v1/outlets', outletsRouter({ pool, webOrigin }));
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
     app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
