@@ -5,7 +5,7 @@ import { resolveAttendanceSchedule } from './attendance-schedule.js';
 import { transaction } from './db.js';
 import {
   actorScope, adminRoles, conflict, date, fields, getOutlet, invalid, label, localDate,
-  managementErrors, missing, selectedOutlet, sendPage, uuid,
+  ManagementError, managementErrors, missing, selectedOutlet, sendPage, uuid,
 } from './management.js';
 import { authorize, requireSession, tokenHash } from './session.js';
 
@@ -68,7 +68,11 @@ export async function withAttendanceReceipt(db, actor, operation, requestId, pay
   const args = [actor.organization_id, actor.id, operation, uuid(requestId, 'requestId')];
   const hash = tokenHash(JSON.stringify(payload));
   // Serialize retries from the same actor without blocking foreign-key checks.
-  await db.query('SELECT id FROM markora.users WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE', args.slice(0, 2));
+  const user = await db.query(`
+    SELECT id FROM markora.users WHERE organization_id = $1 AND id = $2 AND role = $3
+    AND outlet_id IS NOT DISTINCT FROM $4::uuid AND active AND NOT must_change_password FOR NO KEY UPDATE
+  `, [actor.organization_id, actor.id, actor.role, actor.outlet_id]);
+  if (!user.rowCount) throw new ManagementError(403, 'FORBIDDEN', 'This admin session cannot change attendance.');
   const { rows: [receipt] } = await db.query(`
     SELECT payload_hash, outcome FROM markora.request_receipts
     WHERE organization_id = $1 AND actor_id = $2 AND operation = $3 AND request_id = $4
@@ -179,7 +183,10 @@ export async function applyCorrections(db, actor, targets, change, at) {
 
 export function adminAttendanceRouter({ pool, webOrigin, now }) {
   const router = Router();
-  const admin = [requireSession(pool, webOrigin), authorize({ roles: adminRoles })];
+  const admin = [requireSession(pool, webOrigin), authorize({ roles: adminRoles }), (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  }];
   router.get('/attendance', admin, async (req, res) => {
     const scope = await attendanceScope(pool, req);
     const range = dateRange(req.query);

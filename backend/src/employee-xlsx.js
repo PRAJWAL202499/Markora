@@ -189,14 +189,20 @@ export async function workbookRows(bytes, maxRows) {
   return rows;
 }
 
-function textCell(value, column, row) {
-  const escaped = value.replace(/_x[0-9a-f]{4}_/gi, (match) => '_x005F_' + match.slice(1))
-    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  return '<c r="' + String.fromCharCode(65 + column) + row + '" t="inlineStr"><is>'
-    + '<t xml:space="preserve">' + escaped + '</t></is></c>';
+function xmlText(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export function createWorkbook(rows) {
+function workbookCell(value, column, row) {
+  const address = String.fromCharCode(65 + column) + row;
+  if (typeof value === 'number') return '<c r="' + address + '"><v>' + value + '</v></c>';
+  const escaped = value.replace(/_x[0-9a-f]{4}_/gi, (match) => '_x005F_' + match.slice(1))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, '\uFFFD');
+  return '<c r="' + address + '" t="inlineStr"><is>'
+    + '<t xml:space="preserve">' + xmlText(escaped) + '</t></is></c>';
+}
+
+export function createWorkbook(rows, sheetName = 'Employees') {
   const zip = new yazl.ZipFile();
   const result = buffer(zip.outputStream);
   zip.on('error', (error) => zip.outputStream.destroy(error));
@@ -212,12 +218,13 @@ export function createWorkbook(rows) {
   add('_rels/.rels', '<Relationships xmlns="' + packageLinks + '"><Relationship Id="rId1" Type="'
     + officeLinks + '/officeDocument" Target="' + workbookPath + '"/></Relationships>');
   add(workbookPath, '<workbook xmlns="' + spreadsheet + '" xmlns:r="' + officeLinks + '">'
-    + '<sheets><sheet name="Employees" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    + '<sheets><sheet name="' + xmlText(sheetName).replaceAll('"', '&quot;')
+    + '" sheetId="1" r:id="rId1"/></sheets></workbook>');
   add(linksPath, '<Relationships xmlns="' + packageLinks + '"><Relationship Id="rId1" Type="'
     + officeLinks + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
   const sheet = rows.map((values, index) => {
     const row = index + 1;
-    return '<row r="' + row + '">' + values.map((value, column) => textCell(value, column, row)).join('') + '</row>';
+    return '<row r="' + row + '">' + values.map((value, column) => workbookCell(value, column, row)).join('') + '</row>';
   }).join('');
   add('xl/worksheets/sheet1.xml', '<worksheet xmlns="' + spreadsheet + '"><sheetData>' + sheet + '</sheetData></worksheet>');
   zip.end();

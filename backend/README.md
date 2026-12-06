@@ -48,3 +48,12 @@ Apply migrations 006–008 before starting this backend version. Set a dedicated
 The super admin registers a kiosk in its outlet and configures the refresh interval (5–30 seconds, default 30). Pair via the trusted web origin, then include credentials on kiosk QR reads. For local development use `localhost` for both web and API. Use HTTPS for production. Employees use mobile Bearer sessions and approved device keys. Use the action-specific work date from `/attendance/me/today` in the signed request.
 
 See the [A3 technical contract](../docs/A3_TECHNICAL_PROPOSAL.md) and [signing vector](../docs/A3_SIGNING_VECTOR.json) for the wire format and client handoff.
+
+## A4 admin attendance integration
+
+Apply migrations 009–010. The attendance, audit, review, monthly report and notification endpoints use the admin's organization and outlet from the session. A super admin can filter across outlets. See the [shared routes](../docs/API_CONTRACT.md#attendance-and-reviews).
+
+- For corrections, send `status`, `reason` and a unique UUID `requestId`. Leave a timestamp field out to preserve its value. Resolve a missing checkout even if the actual checkout time is unknown. The same request ID with the same action and values safely replays its result.
+- Bulk preview accepts `employeeIds` or `selectAll: true` with the selected outlet and optional `shiftId`. Use the same screen for ordinary and holiday attendance. Confirm the displayed preview with its `previewId` and a new `requestId`. Checkout reviews flagged in preview need individual resolution. The V4.1 workflow keeps timestamp edits in individual corrections.
+- Use `status=OPEN` in the reviews queue. Resolve attendance reviews via `/reviews/:id/resolve`. Approve or revoke a device review via the existing device endpoints using its `deviceId`. Reading a notification via `/notifications/:id/read` updates the bell only for that user.
+- Fetch `/reports/monthly?month=YYYY-MM` for live totals. Add `throughDate`, `outletId` or `employeeId` as needed. Monthly and daily downloads support `format=csv` and `format=xlsx`.

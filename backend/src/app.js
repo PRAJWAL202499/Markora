@@ -1,12 +1,14 @@
 import express from 'express';
 import { adminAttendanceRouter } from './admin-attendance.js';
 import { attendanceBulkRouter } from './attendance-bulk.js';
+import { attendanceReportsRouter } from './attendance-reports.js';
 import { attendanceRouter } from './attendance.js';
 import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
 import { employeesRouter } from './employees.js';
 import { apiError } from './http.js';
 import { kiosksRouter } from './kiosks.js';
+import { notificationsRouter } from './notifications.js';
 import { outletsRouter } from './outlets.js';
 import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
@@ -43,6 +45,8 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
     app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
     app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
+    app.use('/api/v1/reports', attendanceReportsRouter({ pool, webOrigin, now }));
+    app.use('/api/v1/notifications', notificationsRouter({ pool, webOrigin, now }));
     app.use('/api/v1', attendanceBulkRouter({ pool, webOrigin, now }));
     app.use('/api/v1', adminAttendanceRouter({ pool, webOrigin, now }));
     app.post('/api/v1/attendance/punch', (req, _res, next) => {
