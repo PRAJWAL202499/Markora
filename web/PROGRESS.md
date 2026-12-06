@@ -40,3 +40,8 @@
 
 - Updated the signed-in Android template to use the supplied reference hierarchy: branded header, real attendance status, IN/OUT times, refresh, and recent records from the existing history API. Kept scanner, enrollment, retry, history and sign-out behavior.
 - Flutter analyze, widget test, and staging Android debug APK build passed. The updated APK installed and launched on the Motorola.
+
+### B2 follow-up — outlet-admin accounts
+
+- Imported the backend owner's outlet-admin routes, migration 012, and updated API contract. Added the super-admin Outlet admins screen with assignment, paginated outlet filtering, activation/deactivation, and one-time credentials on creation/reset.
+- Verified the web production build and a real API browser run against disposable PostgreSQL: create and assign an outlet admin, require a password change, sign in with the new password, show only the assigned outlet, hide the super-admin controls, revoke the existing session on reset, and deactivate/reactivate. B2 browser regressions passed.
