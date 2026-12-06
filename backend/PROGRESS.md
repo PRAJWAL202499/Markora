@@ -1,11 +1,10 @@
 # backend progress — current snapshot
-Status: NOT STARTED; documentation scaffold only.
-Current branch: none
-Completed: none
-Verified tests: none
-Ready endpoints / screens: none
-Changed files: none
-Next task: first owned task in docs/WORK_SPLIT.md
-Blockers: shared technical contract approval, environment setup
-Contract changes: none
-Update after every task; keep this snapshot concise. Git preserves earlier versions.
+Status: A1 in progress. Express scaffold complete.
+Branch: `prajwal`.
+Completed: Node 22 scripts, Express JSON/error setup, single-origin CORS and PostgreSQL TLS configuration. Both developers approved the A1 contract.
+Verified: `npm.cmd test` passed 2/2 with local HTTP access. The sandbox blocked loopback in the initial run.
+Ready endpoints: none yet.
+Files: `src/{app,config,db,server}.js`, `test/scaffold.test.js`, `.env.example`, package files.
+Next: migrate and test the foundation schema on isolated PostgreSQL, then implement scoped auth and development fixtures.
+Blockers: none for local A1. Live Brevo verification is scheduled for A5.
+Contract changes: none.
