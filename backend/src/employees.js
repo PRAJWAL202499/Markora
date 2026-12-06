@@ -13,7 +13,11 @@ import {
 } from './employee-creation.js';
 
 const employeeSql = 'SELECT e.id, e.employee_code AS "employeeCode", e.full_name AS "fullName", u.username,'
-  + ' e.outlet_id AS "outletId", a.shift_id AS "shiftId", u.active, \'PENDING\' AS "deviceStatus",'
+  + ' e.outlet_id AS "outletId", a.shift_id AS "shiftId", u.active,'
+  + ' COALESCE((SELECT d.status FROM markora.employee_devices d'
+  + ' WHERE (d.organization_id, d.employee_id) = (e.organization_id, e.id)'
+  + ' ORDER BY CASE d.status WHEN \'APPROVED\' THEN 1 WHEN \'PENDING\' THEN 2 ELSE 3 END LIMIT 1),'
+  + ' \'PENDING\') AS "deviceStatus",'
   + ' to_char(a.start_time_override, \'HH24:MI\') AS "startTimeOverride",'
   + ' to_char(a.end_time_override, \'HH24:MI\') AS "endTimeOverride"'
   + ' FROM markora.employees e'

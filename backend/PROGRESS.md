@@ -40,6 +40,12 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - `node --test backend/test/a3-signing-vector.test.js` passed 1/1 and `npm.cmd test` passed 7/7. A JDK 22 `SHA256withECDSA` check passed for the same vector and rejected the changed work date. Headless Chrome returned the Secure, HttpOnly cookie on a credentialed request between two localhost ports using synthetic endpoints. Android Keystore and real kiosk acceptance remain pending. The stage 5 PostgreSQL run remains the latest database test.
 - Next and blocker: client-owner confirmation of the API and signing format. The contract and vector were provided for review in chat. Dependent routes, migrations and their acceptance tests remain pending.
 
+## A3 stage 7 — device lifecycle
+
+- Joint approval recorded. Client verified the signing vector; the shared contract now shows all seven signed lines and the action work-date mapping.
+- Added migration 006, employee enrollment/status, scoped admin list/approval/revocation, and atomic replacement. A2 employee lists now show the stored device status. Updated device/session code and integration fixtures.
+- `npm.cmd run test:integration` passed 18/18 on disposable PostgreSQL, including concurrent replacement and the full A1/A2 regression suite. Next: kiosk pairing, settings and rotating QR.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.

@@ -7,11 +7,11 @@ import { testPool } from './test-database.js';
 
 export const webOrigin = 'http://localhost:5173';
 
-export async function managementFixture(t) {
+export async function managementFixture(t, appOptions) {
   const pool = testPool();
   t.after(() => pool.end());
   await migrate(pool);
-  const server = createApp({ pool, webOrigin }).listen(0, '127.0.0.1');
+  const server = createApp({ ...appOptions, pool, webOrigin }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = 'http://127.0.0.1:' + server.address().port + '/api/v1';

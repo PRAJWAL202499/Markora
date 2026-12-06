@@ -58,9 +58,21 @@ Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview
 
 ## Devices and kiosk
 
-See the [A3 technical proposal](A3_TECHNICAL_PROPOSAL.md) for endpoint details, the signing and replay protocol, and the kiosk QR format. The backend owner approved the proposal with clarifications. Client-owner confirmation is pending.
+Both owners approved the [A3 technical contract](A3_TECHNICAL_PROPOSAL.md), including the endpoint details, replay protocol and kiosk QR format.
 
-Use the exact [device signing format](A3_TECHNICAL_PROPOSAL.md#mobile-signing-and-retries) and [verification vector](A3_SIGNING_VECTOR.json). For kiosk browser development use the same `localhost` hostname for web and API, with credentialed requests. Kiosk cookies retain their production security attributes. [Localhost and production cookie settings](A3_TECHNICAL_PROPOSAL.md#localhost-and-production-cookies)
+Sign the following seven UTF-8 lines with one LF between lines and no trailing LF. Take the `workDate` for the selected action from `GET /attendance/me/today` → `actionWorkDates`. The P-256 signature uses SHA-256 and standard Base64 of DER signature bytes. [Exact signing format](A3_TECHNICAL_PROPOSAL.md#mobile-signing-and-retries) · [Verification vector](A3_SIGNING_VECTOR.json)
+
+```text
+v1
+<deviceId>
+<requestId>
+<action>
+<workDate>
+<qrToken>
+<issuedAt>
+```
+
+For kiosk browser development use the same `localhost` hostname for web and API, with credentialed requests. Kiosk cookies retain their production security attributes. [Localhost and production cookie settings](A3_TECHNICAL_PROPOSAL.md#localhost-and-production-cookies)
 
 | Method/path | Input | Success data |
 |---|---|---|
@@ -85,7 +97,7 @@ Employees punch for themselves. Admins may read and correct scoped data. Status 
 - Once the checkout window expires, an IN without an OUT becomes incomplete and requires admin review. An unresolved prior incomplete record blocks the next check-in and takes priority over the new shift’s late cutoff. Only an authorized admin can resolve the incomplete record. Store only actual server-confirmed punch times.
 - The work date is the outlet-local date on which the shift starts. Overnight checkout and its four-hour window use the same work date and scheduled end recorded at IN. Store timestamps in UTC.
 
-The API below awaits client-owner confirmation. A3 may detect missing checkout and open its review on employee attendance reads and punches without a scheduler. A4 must also detect expired open records when generating scoped admin pending reviews and attendance reports, including for employees who have made no subsequent requests.
+A3 detects missing checkout and opens its review on employee attendance reads and punches. A4 must also detect expired open records when generating scoped admin pending reviews and attendance reports, including for employees who have made no subsequent requests.
 | Method/path | Input | Success data |
 |---|---|---|
 | GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,actionWorkDates,blockedReason,late |

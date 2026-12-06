@@ -1,6 +1,6 @@
 # A3 technical contract for joint approval
 
-**Status: Backend owner approved with clarifications. Client-owner confirmation is pending.** Confirm the shared API and signing format before implementing the dependent routes, migrations or device protocol. The [attendance windows](API_CONTRACT.md#approved-attendance-rules) include the shift-end cap. This proposal uses the existing Express API, PostgreSQL database, auth and request receipts.
+**Status: Approved by both owners.** The client owner reproduced the vector digest, verified the signature and rejected a changed work date. The [attendance windows](API_CONTRACT.md#approved-attendance-rules) include the shift-end cap. A3 uses the existing Express API, PostgreSQL database, auth and request receipts.
 
 ## Endpoints
 
