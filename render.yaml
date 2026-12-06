@@ -33,3 +33,15 @@ services:
         sync: false
       - key: PASSWORD_RESET_URL
         sync: false
+      - key: DROPBOX_APP_KEY
+        sync: false
+      - key: DROPBOX_APP_SECRET
+        sync: false
+      - key: DROPBOX_REDIRECT_URI
+        sync: false
+      - key: DROPBOX_SETTINGS_URL
+        sync: false
+      - key: DROPBOX_TOKEN_KEY
+        sync: false
+      - key: EXPORT_TRIGGER_SECRET
+        sync: false

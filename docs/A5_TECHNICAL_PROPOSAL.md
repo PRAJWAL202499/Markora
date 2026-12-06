@@ -36,6 +36,6 @@ Continue to use `organization_settings.weekly_export_day` and `weekly_export_tim
 
 Refresh credentials are encrypted and authenticated with a server-held key using tenant ID as associated data. Dropbox app credentials, the encryption key, and the trigger secret remain on the server.
 
-## Dropbox setup for the eventual live test
+## Dropbox setup and live testing
 
-Create one Scoped Access app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) and select **App folder**. In **Permissions**, enable `files.content.write` and save. In **Settings**, copy the app key and secret into the proposed server variables `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET`. Register the exact API callback URL ending in `/api/v1/dropbox/callback` and set it as `DROPBOX_REDIRECT_URI`. Set `DROPBOX_SETTINGS_URL` to the application's HTTPS settings page on `WEB_ORIGIN`. Generate a dedicated random 32-byte Base64url key for `DROPBOX_TOKEN_KEY` and another for `EXPORT_TRIGGER_SECRET`. Each test organization then authorizes its own Dropbox account through the connect flow. Enable additional test users in the App Console if the app is still in development mode. [Dropbox OAuth and offline access](https://docs.dropboxapi.com/dropbox-api/docs/oauth)
+See [Dropbox credentials and B5 integration](../backend/README.md#dropbox-credentials-and-b5-integration) and [scheduler setup and live acceptance](../backend/README.md#scheduler-setup-and-live-acceptance).

@@ -39,7 +39,7 @@ Run `npm.cmd test` for HTTP and environment checks. For PostgreSQL integration t
 npm.cmd run test:integration
 ```
 
-The integration tests serve the real Express router and mock only the Brevo HTTP response. They never send email.
+The integration tests serve the real Express router with disposable PostgreSQL. They mock Brevo and Dropbox HTTPS, including provider failures and retrying an upload whose response was lost. The suite sends no emails and writes no Dropbox files.
 
 ## Brevo setup and live acceptance
 
@@ -68,14 +68,39 @@ Apply migrations 009–010. The attendance, audit, review, monthly report and no
 - Use `status=OPEN` in the reviews queue. Resolve attendance reviews via `/reviews/:id/resolve`. Approve or revoke a device review via the existing device endpoints using its `deviceId`. Reading a notification via `/notifications/:id/read` updates the bell only for that user.
 - Fetch `/reports/monthly?month=YYYY-MM` for live totals. Add `throughDate`, `outletId` or `employeeId` as needed. Monthly and daily downloads support `format=csv` and `format=xlsx`.
 
+## Dropbox credentials and B5 integration
+
+In the [Dropbox App Console](https://www.dropbox.com/developers/apps), create a **Scoped access** app with **App folder** access. In **Permissions**, enable `files.content.write` and save. In **Settings**, copy **App key** and **App secret** into the API's private environment. Add the exact OAuth callback URL under **Redirect URIs**. Enable each additional test Dropbox account from the console while the app is in development mode. Each organization authorizes its own account through the web flow. [Dropbox OAuth](https://docs.dropboxapi.com/dropbox-api/docs/oauth)
+
+| API variable | Value |
+| --- | --- |
+| `DROPBOX_APP_KEY` | App key from the Dropbox console |
+| `DROPBOX_APP_SECRET` | App secret from the Dropbox console |
+| `DROPBOX_REDIRECT_URI` | API callback, for example `https://api.example.com/api/v1/dropbox/callback`. Local development can use `http://localhost:3000/api/v1/dropbox/callback` once registered in the Dropbox console. |
+| `DROPBOX_SETTINGS_URL` | B5 settings page on the configured `WEB_ORIGIN`, for example `https://app.example.com/settings` or `http://localhost:5173/settings` |
+| `DROPBOX_TOKEN_KEY` | Private random 32-byte key encoded as unpadded Base64url. Keep it across redeploys so existing connections can be decrypted. |
+| `EXPORT_TRIGGER_SECRET` | Separate random 32-byte key encoded as unpadded Base64url. Store it in the API and scheduler's secret settings. |
+
+Generate each key separately. On Windows, `node -p "require('node:crypto').randomBytes(32).toString('base64url')" | Set-Clipboard` copies the key without displaying it. Paste directly into the intended secret field. Clearing all five Dropbox settings disables OAuth, and omitting the trigger secret disables the scheduler endpoint. Keep all secrets out of the web and mobile builds.
+
+- Use the signed-in super-admin web cookie with `POST /dropbox/connect`. Navigate the browser to `data.authorizationUrl`, then reload `GET /dropbox/status` after the callback. A disconnected organization holds no refresh token in Markora. Its existing files remain in its Dropbox App folder. Reconnect the same account to continue refreshing those files. If an organization switches accounts, uploads use the newly connected account and existing files are left in the previous account.
+- Send `weeklyExportDay` and `weeklyExportTime` to `PATCH /settings`. Display the server's `nextRun` in Asia/Kolkata and use `GET /exports` to show queued, failed, or successful files. `POST /exports/:id/retry` queues work for the next trigger. Link an `EXPORT_FAILURE` alert to history with its `relatedId`. [B5 API responses](../docs/API_CONTRACT.md#reports-notifications-dropbox)
+- Weekly detail covers work dates through the day before the scheduled run. Upload can wait for an outlet's final checkout window. The monthly summary is due at midnight Asia/Kolkata on the third day of the following month. Historical corrections queue a refresh of each covering file and keep its path.
+
+### Scheduler setup and live acceptance
+
+Configure an external scheduler to send `POST https://<api-host>/internal/exports/run` with `Authorization: Bearer <EXPORT_TRIGGER_SECRET>`, no body, and a timeout of at least 150 seconds. Use a recurring interval such as 15 minutes. Store the header as a secret in the scheduler. The API persists schedules and queued work in PostgreSQL, drains up to three jobs per call and leaves the rest for subsequent triggers. Check for HTTP 200 and inspect `data.busy`, `succeeded`, `failed`, `deferred` and `skipped`. A 200 with job failures means the trigger reached the API and the individual errors are available in export history. A cold-start response or timeout calls for a later invocation. The same trigger can run again safely.
+
+For live acceptance, use a disposable local database, a Dropbox test account, and fixture attendance. Authorize through the actual Dropbox browser flow and confirm `connected` and `nextRun`. Configure a weekly time several minutes ahead, trigger the API when due, and verify one detailed CSV in the test account. Verify the monthly CSV at the next monthly due time or move only the disposable test organization's `next_monthly_at` to a past third-of-month midnight in Asia/Kolkata and load fixture attendance for the preceding month. To exercise a provider failure, place a fixture file where a new report directory would be created in the test App folder. Remove that fixture, retry via export history and confirm there is one CSV at the expected path. Correct a dated record and verify the revised CSV at that path. Disconnect and verify no further uploads before reconnecting. Run the separate [Brevo live acceptance](#brevo-setup-and-live-acceptance) with an inbox you control.
+
 ## Render API startup
 
-1. From a trusted machine, run the unit and integration suites with a disposable local PostgreSQL database. Apply the tested migrations to the authorized Supabase database from that machine with `npm run db:migrate` inside `backend/`. Set `DATABASE_URL` to the direct or session pooler URL and `DATABASE_CA_FILE` to the Supabase CA file. Startup leaves migration and seed commands under the operator's control.
+1. From a trusted machine, run the unit and integration suites with a disposable local PostgreSQL database. Apply the tested migrations through 011 to the authorized Supabase database from that machine with `npm run db:migrate` inside `backend/`. Set `DATABASE_URL` to the direct or session pooler URL and `DATABASE_CA_FILE` to the Supabase CA file. Startup leaves migration and seed commands under the operator's control.
 2. After publishing the authorized `prajwal` commits, create a Render Blueprint from the repository's `render.yaml`. It creates one free Node.js web service using `backend/`, `npm ci`, `npm start` and `GET /healthz`. Automatic redeploys are disabled so that migrations and API versions can be rolled out in order. `PORT` is supplied by Render. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
-3. In the service's **Environment** tab, add the exact HTTPS web origin, the Supabase connection URL, the QR key and the four Brevo settings listed above. Under **Secret Files**, upload the Supabase database CA certificate as `supabase-ca.crt` to match `DATABASE_CA_FILE=/etc/secrets/supabase-ca.crt`. Keep certificate validation enabled. Configure the web app and API on same-site HTTPS hostnames or use a same-origin proxy for session cookies. The Blueprint trusts one Render proxy hop. Recheck the proxy hop count and rate limiting if the ingress topology changes. [Render environment variables and secret files](https://render.com/docs/configure-environment-variables)
+3. In the service's **Environment** tab, add the exact HTTPS web origin, the Supabase connection URL, the QR key, the four Brevo settings, and the Dropbox and scheduler settings above. Under **Secret Files**, upload the Supabase database CA certificate as `supabase-ca.crt` to match `DATABASE_CA_FILE=/etc/secrets/supabase-ca.crt`. Keep certificate validation enabled. Configure the web app and API on same-site HTTPS hostnames or use a same-origin proxy for session cookies. The Blueprint trusts one Render proxy hop. Recheck the proxy hop count and rate limiting if the ingress topology changes. [Render environment variables and secret files](https://render.com/docs/configure-environment-variables)
 4. Deploy the selected revision manually after the environment is ready. Check for an HTTP 204 from `/healthz` and a 401 from anonymous `/api/v1/auth/me`. The API checks PostgreSQL reachability before listening. Use the disposable-test acceptance checklist for any test that writes records.
 
-Render Free can suspend the service after idle time and take about a minute to wake. Any future scheduled export trigger must use a timeout that accommodates a cold start and retry on a later invocation. Free hosting cannot guarantee execution at the configured minute. [Render Free limitations](https://render.com/docs/free)
+Render Free can suspend the service after idle time and take about a minute to wake. An independent trigger is required for automatic runs. Free hosting cannot guarantee execution at the configured minute, and jobs wait during outages until another trigger reaches the service. [Render Free limitations](https://render.com/docs/free)
 
 ## Attendance retention
 
