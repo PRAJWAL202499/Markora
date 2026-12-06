@@ -2,6 +2,12 @@
 
 Branch `prajwal`. A1–A4 are complete. Hosted Supabase is at migration 010. A5 recovery and deployment preparation are complete locally.
 
+## A5 stage 5 — tenant Dropbox OAuth
+
+- Added migration 011, per-organization OAuth connection/disconnect, ten-minute single-use state bound to the initiating web session, and AES-GCM encrypted refresh tokens bound to the tenant. Status reads the stored connection and scheduling cursors.
+- `node --test test/dropbox.integration.js test/schema.integration.js` passed 4/4 using disposable PostgreSQL 18 and mocked Dropbox HTTPS. Checked role and cookie scope, replay, expiry, cancellation, exchange failure, cross-tenant decryption and disconnect.
+- Files: `migrations/011_dropbox_exports.sql`, `src/{app,dropbox-client,dropbox-routes,export-schedule,server}.js`, the Dropbox test and fixture, callback contract and this log. Next: weekly settings, history and scheduler. Hosted migration and live credentials remain pending.
+
 ## A5 stage 4 — joint approval and contract
 
 - Both owners approved Dropbox connections, export jobs, weekly settings, the HTTPS trigger and monthly timing. Synchronized the weekly settings fields, export history and retry responses, and server-provided `nextRun` before implementation.

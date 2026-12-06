@@ -1,16 +1,19 @@
 import { createApp } from './app.js';
 import { readConfig } from './config.js';
 import { createConfiguredPool } from './db.js';
+import { createDropboxClient, dropboxConfig } from './dropbox-client.js';
 import { recoverySender, verificationSender } from './verification.js';
 
 let config;
 let pool;
 let sendVerification;
 let sendRecovery;
+let dropbox;
 try {
   config = readConfig();
   sendVerification = verificationSender(process.env, config.webOrigin);
   sendRecovery = recoverySender(process.env, config.webOrigin);
+  dropbox = createDropboxClient(dropboxConfig(process.env, config.webOrigin));
   pool = createConfiguredPool();
 } catch (error) {
   console.error(error.message);
@@ -20,7 +23,7 @@ try {
 if (pool) {
   try {
     await pool.query('SELECT 1');
-    const server = createApp({ ...config, pool, sendVerification, sendRecovery }).listen(config.port, () => {
+    const server = createApp({ ...config, pool, sendVerification, sendRecovery, dropbox }).listen(config.port, () => {
       console.log(`Markora API listening on port ${config.port}.`);
     });
     server.on('error', async () => {

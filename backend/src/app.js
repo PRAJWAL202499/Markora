@@ -5,6 +5,7 @@ import { attendanceReportsRouter } from './attendance-reports.js';
 import { attendanceRouter } from './attendance.js';
 import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
+import { dropboxRouter } from './dropbox-routes.js';
 import { employeesRouter } from './employees.js';
 import { apiError } from './http.js';
 import { kiosksRouter } from './kiosks.js';
@@ -13,7 +14,9 @@ import { outletsRouter } from './outlets.js';
 import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
 
-export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification, sendRecovery, qrSecret, now = () => new Date() } = {}) {
+export function createApp({
+  webOrigin, trustProxyHops = 0, pool, sendVerification, sendRecovery, dropbox, qrSecret, now = () => new Date(),
+} = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -44,6 +47,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
     app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
+    app.use('/api/v1/dropbox', dropboxRouter({ pool, webOrigin, dropbox, now }));
     app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
     app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
     app.use('/api/v1/reports', attendanceReportsRouter({ pool, webOrigin, now }));

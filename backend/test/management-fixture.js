@@ -54,7 +54,7 @@ export async function managementFixture(t, appOptions) {
   const outletFields = {
     name: 'Central', openingTime: '08:00', closingTime: '19:00', workingDays: [1, 2, 3, 4, 5, 6], timezone: 'UTC',
   };
-  return { pool, request, organization, session, outletFields };
+  return { pool, base, request, organization, session, outletFields };
 }
 
 export function utcDay(offset = 0) {

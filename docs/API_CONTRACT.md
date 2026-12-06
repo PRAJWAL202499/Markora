@@ -133,6 +133,8 @@ Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:
 
 `GET /dropbox/status` returns `{"data":{"connected":false,"lastSuccess":null,"lastError":null,"nextRun":null}}`. `nextRun` is the server's UTC ISO timestamp for the earliest scheduled weekly or monthly period due, or null while disconnected or when no run is scheduled. It can be in the past while the scheduler catches up. It excludes retry timing and does not guarantee delivery at that instant. `lastSuccess` is the most recent successful upload time, and `lastError` is safe text from a currently failed job. Both can be null.
 
+The Dropbox callback redirects with HTTP 303 and `dropbox=connected` or `dropbox=error` in the settings URL. Invalid or expired state returns 400. Read the current connection from `GET /dropbox/status` after returning.
+
 Export job example returned under `data.items` by `GET /exports` and directly under `data` by `POST /exports/:id/retry`:
 
 ```json
