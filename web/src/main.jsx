@@ -1,22 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { authRequest } from './auth.js';
+import { AccountForm, EmployeeDirectory } from './Workspace.jsx';
+import sayaBanner from './assets/saya-enterprises.png';
 import './styles.css';
 
 function BrandPanel() {
   return (
     <aside className="brand">
       <div className="wordmark"><span className="mark" aria-hidden="true" />Markora</div>
-      <div className="brand-copy">
-        <p>Workforce attendance</p>
-        <h2>Every shift.<br />Every outlet.</h2>
-      </div>
+      <picture className="brand-banner">
+        <source media="(min-width: 1024px)" srcSet={sayaBanner} />
+        <img
+          width="671"
+          height="97"
+          alt="Saya Enterprises — Sales and Service of Agricultural Machineries and Implements"
+        />
+      </picture>
       <p className="brand-footer">Attendance workspace</p>
     </aside>
   );
 }
 
-function LoginForm({ onLogin }) {
+function LoginForm({ onLogin, notice, onRegister }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,8 +46,7 @@ function LoginForm({ onLogin }) {
         body: { organizationCode, username, password: fields.get('password'), client: 'web' },
         signal: AbortSignal.timeout(15000),
       });
-      const user = await authRequest('me', { signal: AbortSignal.timeout(15000) });
-      onLogin({ ...user, mustChangePassword: login.mustChangePassword ?? user.mustChangePassword });
+      onLogin({ ...login.user, mustChangePassword: login.mustChangePassword });
     } catch (failure) {
       setError(failure.status ? failure.message : 'Could not reach the sign-in service. Try again.');
     } finally {
@@ -55,6 +60,7 @@ function LoginForm({ onLogin }) {
         <h1 id="page-title">Sign in</h1>
         <p>Use your organization account to access Markora.</p>
       </header>
+      {notice && <p className="notice" role="status">{notice}</p>}
       <form onSubmit={signIn} aria-busy={busy}>
         <div className="field">
           <label htmlFor="organization-code">Organization code</label>
@@ -76,12 +82,13 @@ function LoginForm({ onLogin }) {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<span aria-hidden="true">→</span></button>
       </form>
+      <button className="text-action" onClick={onRegister}>Register an organization</button>
       <p className="help">Need your organization code? Contact your administrator.</p>
     </>
   );
 }
 
-function SessionView({ user, onLogout }) {
+function SessionView({ user, onLogout, onPasswordChanged }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -99,35 +106,52 @@ function SessionView({ user, onLogout }) {
     }
   }
 
-  return (
+  if (user.mustChangePassword) return (
     <>
-      <header>
-        <h1 id="page-title">{user.mustChangePassword ? 'Password change required' : 'Signed in'}</h1>
-        <p>{user.username} · {user.organizationCode}</p>
-      </header>
-      {user.mustChangePassword && <p>Change your temporary password before accessing your workspace.</p>}
+      <AccountForm mode="password" onDone={onPasswordChanged} />
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary session-action" disabled={busy} onClick={signOut}>
-        {busy ? 'Signing out…' : 'Sign out'}
-      </button>
+      <button className="text-action" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
     </>
+  );
+
+  const admin = user.role === 'SUPER_ADMIN' || user.role === 'OUTLET_ADMIN';
+  return (
+    <main className="dashboard" aria-labelledby="page-title">
+      <header className="dashboard-header">
+        <div>
+          <h1 id="page-title">{admin ? 'Attendance workspace' : 'Markora'}</h1>
+          <p>{user.username} · {user.organizationCode}{admin ? (user.role === 'SUPER_ADMIN' ? ' · Organization administrator' : ' · Outlet administrator') : ''}</p>
+        </div>
+        <button className="secondary" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
+      </header>
+      {error && <p className="error" role="alert">{error}</p>}
+      {admin ? <EmployeeDirectory /> : <p>Open the Markora Android app to access employee attendance.</p>}
+    </main>
   );
 }
 
 function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [register, setRegister] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
     authRequest('me', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
       .then(setUser)
-      .catch(() => {})
+      .catch(error => {
+        if (!controller.signal.aborted && error.code === 'PASSWORD_CHANGE_REQUIRED') {
+          setUser({ mustChangePassword: true });
+        }
+      })
       .finally(() => {
         if (!controller.signal.aborted) setCheckingSession(false);
       });
     return () => controller.abort();
   }, []);
+
+  if (user && !user.mustChangePassword) return <SessionView user={user} onLogout={() => setUser(null)} />;
 
   return (
     <div className="layout">
@@ -135,8 +159,17 @@ function App() {
       <main className="workspace" aria-labelledby="page-title">
         <div className="content">
           {checkingSession ? <h1 id="page-title" role="status">Checking session…</h1>
-            : user ? <SessionView user={user} onLogout={() => setUser(null)} />
-            : <LoginForm onLogin={setUser} />}
+            : user ? <SessionView user={user} onLogout={() => setUser(null)} onPasswordChanged={() => {
+              setUser(null);
+              setNotice('Password changed. Sign in with your new password.');
+            }} />
+            : register ? <>
+              <AccountForm mode="register" onDone={({ organizationCode }) => {
+                setRegister(false);
+                setNotice(`Organization created. Save your organization code: ${organizationCode}`);
+              }} />
+              <button className="text-action" onClick={() => setRegister(false)}>Back to sign in</button>
+            </> : <LoginForm notice={notice} onLogin={setUser} onRegister={() => setRegister(true)} />}
         </div>
       </main>
     </div>

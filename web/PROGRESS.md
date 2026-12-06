@@ -1,10 +1,10 @@
-# web progress — current snapshot
+# Web and mobile progress
 
-- Status: B1 web sign-in slice complete. Remaining B1 work is pending.
-- Branch: feature/b1-login, based on client-foundation.
-- Completed: React/Vite scaffold, responsive sign-in, credentialed login/session/logout requests, password visibility, loading and error states, and a signed-in session view. Application uses the configured API and ships no mock accounts or responses.
-- Run: from web/, use npm ci and npm run dev. Configure VITE_API_BASE_URL according to .env.example. The default assumes a same-origin /api/v1 proxy.
-- Verified: npm run build. Playwright/Edge at 1440×900, 820×1024 and 390×844. Browser test interception covered required inputs, password visibility, busy submit, rejected login, network failure, successful login, session restoration and logout. Reviewed screenshots at all three widths.
-- Changed: web/.env.example, index.html, package.json, package-lock.json, src/auth.js, src/main.jsx, src/styles.css, and this log.
-- Next: Confirm A1 API base URL, cookie and CSRF details and run live sign-in. Finish B1 registration, dashboard shell, employee page and Flutter scaffold. Add forced password change before granting workspace access.
-- Shared contract and backend: unchanged. The preceding commit records A3 design review and signing-vector verification. Await the backend owner's synchronized contract commit and live integration tests.
+- Branch: feature/b1-login. Imported the updated backend and shared contract from the supplied archive in b1563b4. Existing client files were preserved.
+- B1: responsive React sign-in with the desktop Saya Enterprises banner, organization registration and returned organization code, forced password change, role-appropriate dashboard and searchable, paginated employee directory. Flutter Android scaffold and employee sign-in, forced password change, secure token storage, session restoration and logout.
+- Web setup: npm ci and npm run dev from web/. Copy .env.example if needed. With local Express use VITE_API_BASE_URL=http://localhost:3000/api/v1 and set WEB_ORIGIN=http://localhost:5173 in the backend.
+- Mobile setup: see mobile/README.md for the HTTPS API build define.
+- Verified: web npm run build. Edge with test-only API interception covered registration, password change and reload, directory pagination, search, retry, role-appropriate access and mobile width. Live Edge/Express on disposable PostgreSQL verified sign-in and employee scopes for two tenants and an outlet administrator. Flutter analyze, the required-fields widget test, and flutter build apk --debug passed. ADB found no connected phone.
+- Backend: 7/7 unit and 34/34 integration tests passed on a disposable UTF-8 PostgreSQL cluster. Dropbox and Brevo used test doubles. See backend/PROGRESS.md for review findings.
+- Next stage: B2 employee, shift and outlet management, names-only import, credential download and device approval. B2 acceptance requires a real phone login with a newly created employee. Hosted integration and B3–B5 remain outstanding.
+- Shared contract: imported from the supplied archive. No independent client changes to shared interfaces or backend logic.

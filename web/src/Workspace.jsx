@@ -1,0 +1,110 @@
+import React, { useEffect, useState } from 'react';
+import { apiRequest, authRequest } from './auth.js';
+
+export function AccountForm({ mode, onDone }) {
+  const register = mode === 'register';
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const body = Object.fromEntries(new FormData(event.currentTarget));
+    if (register) {
+      for (const field of ['organizationName', 'username', 'email']) body[field] = body[field].trim();
+      body.lateAllowanceMinutes = Number(body.lateAllowanceMinutes);
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const data = await authRequest(register ? 'register' : 'change-password', { body });
+      onDone(data);
+    } catch (failure) {
+      setError(Object.values(failure.fields ?? {}).join(' ') || (failure.status ? failure.message : 'Could not reach the service. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <header>
+        <h1 id="page-title">{register ? 'Register organization' : 'Change password'}</h1>
+        <p>{register ? 'Create your organization and its first administrator account.' : 'Choose a new password before opening your workspace.'}</p>
+      </header>
+      <form onSubmit={submit} aria-busy={busy}>
+        {register ? <>
+          <Field name="organizationName" label="Organization name" maxLength={120} autoComplete="organization" />
+          <Field name="username" label="Administrator username" pattern="[A-Za-z0-9._\-]{1,64}" autoComplete="username" />
+          <Field name="email" label="Recovery email" type="email" maxLength={254} autoComplete="email" />
+          <Field name="lateAllowanceMinutes" label="Late check-in allowance (minutes)" type="number" min="0" max="2147483647" step="1" />
+        </> : <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" />}
+        <Field name={register ? 'password' : 'newPassword'} label="New password (at least 15 characters)" type="password" autoComplete="new-password" minLength={15} maxLength={128} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? 'Saving…' : register ? 'Create organization' : 'Change password'}
+        </button>
+      </form>
+    </>
+  );
+}
+
+function Field({ name, label, ...props }) {
+  return <div className="field"><label htmlFor={name}>{label}</label><input id={name} name={name} required {...props} /></div>;
+}
+
+export function EmployeeDirectory() {
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState({ search: '', page: 1 });
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  function load(next) {
+    setError('');
+    setResult(null);
+    setQuery(next);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ page: query.page, pageSize: 25 });
+    if (query.search) params.set('search', query.search);
+    apiRequest(`employees?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
+      .then(data => { if (!controller.signal.aborted) setResult(data); })
+      .catch(failure => {
+        if (!controller.signal.aborted) setError(failure.status ? failure.message : 'Could not load employees. Try again.');
+      });
+    return () => controller.abort();
+  }, [query]);
+
+  return (
+    <section aria-labelledby="employees-title">
+      <h2 id="employees-title">Employees</h2>
+      <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), page: 1 }); }}>
+        <div className="field">
+          <label htmlFor="employee-search">Search employees</label>
+          <input id="employee-search" type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
+        </div>
+        <button className="secondary">Search</button>
+      </form>
+      {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load({ ...query })}>Retry</button></div>
+        : !result ? <p role="status">Loading employees…</p>
+        : !result.items.length ? <p role="status">{query.search ? 'No employees match your search.' : 'No employees in your scope yet.'}</p>
+        : <>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Employee directory">
+            <table>
+              <thead><tr><th scope="col">Employee ID</th><th scope="col">Full name</th><th scope="col">Username</th><th scope="col">Account</th></tr></thead>
+              <tbody>{result.items.map(employee => <tr key={employee.id}><td>{employee.employeeCode}</td><td>{employee.fullName}</td><td>{employee.username}</td><td>{employee.active ? 'Active' : 'Inactive'}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <div className="pagination">
+            <p role="status">Page {result.page} · {result.total} employees</p>
+            <div>
+              <button className="secondary" disabled={result.page <= 1} onClick={() => load({ ...query, page: result.page - 1 })}>Previous</button>
+              <button className="secondary" disabled={result.page * result.pageSize >= result.total} onClick={() => load({ ...query, page: result.page + 1 })}>Next</button>
+            </div>
+          </div>
+        </>}
+    </section>
+  );
+}
