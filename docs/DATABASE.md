@@ -1,4 +1,6 @@
 # Shared logical database contract — proposed
+
+The [approved A3 technical contract](A3_TECHNICAL_PROPOSAL.md#postgresql-and-attendance-transactions) specifies the device, kiosk, attendance and review rows and the existing receipts they use. The [approved A5 design](A5_TECHNICAL_PROPOSAL.md#database-fields) specifies Dropbox connections, OAuth state and export jobs.
 A owns SQL migrations in backend/migrations/. Use PostgreSQL UUID primary keys, UTC timestamptz, local date for work dates. Tenant-owned rows carry organization_id; composite foreign keys prevent cross-tenant references. Enforce outlet scope in API. Privileged credentials backend only. Use transactions for account creation, punches, corrections, bulk operations, approvals. Schema below is a logical starting point, not executed SQL. Freeze exact names/types with both developers before implementation; no independent changes.
 
 | Entity | Essential fields / constraints |
@@ -18,7 +20,7 @@ A owns SQL migrations in backend/migrations/. Use PostgreSQL UUID primary keys, 
 | auth_tokens | user_id, purpose VERIFY_EMAIL/RESET, token_hash, expires_at, used_at |
 | employee_devices | id, employee_id, organization_id, public_key, label, status, approved_at, revoked_at; partial unique approved per employee |
 | kiosks | id, organization_id, outlet_id, name, active, pairing_code_hash, pairing_expiry, pairing_used_at |
-| attendance | id, organization_id, outlet_id, employee_id, work_date, check_in/out nullable, status, late, credit numeric nullable, scheduled_start/end UTC, cutoff_at UTC, applied_schedule_snapshot; unique employee/work_date; check OUT >= IN if both exist |
+| attendance | id, organization_id, outlet_id, employee_id, work_date, check_in/out nullable, status, late, credit numeric nullable, scheduled_start/end UTC, cutoff_at UTC (earlier of start plus allowance and end), applied_schedule_snapshot; unique employee/work_date; check OUT >= IN if both exist |
 | attendance_audit_logs | id, organization_id, outlet_id, employee_id, attendance_id, work_date, actor_user_id, before_json, after_json, reason, created_at; append-only via app; no cascading deletion |
 | reviews | id, organization_id, outlet_id, employee_id, attendance_id nullable, device_id nullable, type, state, created_at, resolved_at, resolved_by; one open review per issue |
 | notifications | id, organization_id, recipient_user_id, type, related_id, read_at, created_at; scope checked on retrieval |

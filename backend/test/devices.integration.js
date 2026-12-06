@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import test from 'node:test';
+import { a3Fixture, deviceKey } from './a3-fixture.js';
+
+test('device enrollment, admin scope and concurrent replacement preserve one usable key', async (t) => {
+  const { organization, outlet, employee, session, request, enroll, pool } = await a3Fixture(t);
+  const a = await organization();
+  const b = await organization();
+  const local = await outlet(a);
+  const other = await outlet(a);
+  const person = await employee(a, local);
+  const peer = await employee(a, local);
+  const admin = await session(a.id, 'OUTLET_ADMIN', local.id);
+  const wrongAdmin = await session(a.id, 'OUTLET_ADMIN', other.id);
+  const changeRequired = await session(a.id, 'EMPLOYEE', local.id, undefined, true);
+  assert.equal((await request('/devices/me', changeRequired)).error.code, 'PASSWORD_CHANGE_REQUIRED');
+  assert.deepEqual((await request('/devices/me', person.token)).data, { deviceId: null, status: null });
+  const wrongCurve = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+  assert.equal((await enroll(person, wrongCurve)).status, 400);
+  const key = deviceKey();
+  const first = (await enroll(person, key)).data;
+  assert.equal(first.status, 'PENDING');
+  assert.deepEqual((await enroll(person, key)).data, first);
+  const path = '/devices/' + first.deviceId;
+  assert.equal((await request(path + '/approve', person.token, 'POST')).status, 403);
+  assert.equal((await request(path + '/approve', wrongAdmin, 'POST')).status, 404);
+  assert.equal((await request(path + '/approve', b.owner, 'POST')).status, 404);
+  assert.equal((await request('/devices/me?deviceId=' + first.deviceId, peer.token)).status, 404);
+  assert.equal((await request('/devices?outletId=' + other.id, admin)).status, 404);
+  assert.equal((await request('/devices?status=PENDING', admin)).data.total, 1);
+  assert.equal((await request(path + '/approve', admin, 'POST')).data.status, 'APPROVED');
+
+  const second = (await enroll(person)).data;
+  const third = (await enroll(person)).data;
+  const approvals = await Promise.all([second, third].map((item) =>
+    request('/devices/' + item.deviceId + '/approve', admin, 'POST')));
+  assert.deepEqual(approvals.map(({ status }) => status), [200, 200]);
+  assert.equal((await enroll(person, key)).data.status, 'REVOKED');
+  assert.equal((await request(path + '/approve', admin, 'POST')).status, 409);
+  const { items } = (await request('/devices?status=APPROVED', admin)).data;
+  assert.equal(items.length, 1);
+  assert.equal(Object.hasOwn(items[0], 'publicKey'), false);
+  assert.equal((await request('/employees', admin)).data.items.find(({ id }) => id === person.id).deviceStatus, 'APPROVED');
+  const revoke = await request('/devices/' + items[0].deviceId + '/revoke', a.owner, 'POST', { reason: 'Replace phone' });
+  assert.equal(revoke.data.status, 'REVOKED');
+  assert.equal((await request('/employees', admin)).data.items.find(({ id }) => id === person.id).deviceStatus, 'REVOKED');
+  const { rows } = await pool.query('SELECT status FROM markora.employee_devices WHERE employee_id = $1', [person.id]);
+  assert.deepEqual(rows.map(({ status }) => status), ['REVOKED', 'REVOKED', 'REVOKED']);
+});

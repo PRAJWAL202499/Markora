@@ -1,0 +1,41 @@
+# Jointly approved A5 Dropbox export design
+
+The backend and client owners have approved the A5 design. The existing routes and exact response fields are in the [shared contract](API_CONTRACT.md#reports-notifications-dropbox).
+
+## B5 client compatibility
+
+Use the super-admin session for all Dropbox and export screens. Use `GET /settings` and `PATCH /settings` with ISO weekday `weeklyExportDay` (1 is Monday) and `weeklyExportTime` (24-hour `HH:mm`). Times are in Asia/Kolkata. Display an unconfigured schedule when the two values are null. The first save needs both values.
+
+| Existing route | Behavior |
+|---|---|
+| `GET /dropbox/status` | Return `connected`, `lastSuccess`, `lastError` and `nextRun` in `data`. Optional timestamp and error values are nullable. `nextRun` is when the next scheduled job becomes due, in UTC. |
+| `POST /dropbox/connect` | Return `data.authorizationUrl`. Navigate to it in the browser using the signed-in web session. |
+| `GET /dropbox/callback` | Validate and consume the single-use state tied to the same admin session, then redirect to the configured web settings page. Reload status after returning. |
+| `POST /dropbox/disconnect` | Disconnect the organization's authorization and return `data.ok`. Existing archive files and job history remain accessible to the Dropbox account owner. |
+| `GET /exports` | Standard paginated response. Accept `type=WEEKLY/MONTHLY` and `status=QUEUED/FAILED/SUCCEEDED`. Each item has `id`, `type`, `periodStart`, `periodEnd`, `status`, `attempts`, `revision`, `path`, `lastError` and `lastSuccess`. Period dates are inclusive. Error text is safe to display. |
+| `POST /exports/:id/retry` | Requeue a failed job and return that job. Refresh history to see its eventual outcome. |
+
+Show `EXPORT_FAILURE` in the existing super-admin notification bell. Its `relatedId` is the export job ID. Use the existing notification read route. The email verification and password recovery handoff is documented in the backend README.
+
+## Scheduling and export behavior
+
+- A server-to-server HTTPS POST with a dedicated Bearer secret processes due work. The operator can choose a provider that supports secret request headers, a Render cold-start timeout, and recurring invocations. The endpoint is for the scheduler and is separate from the client routes. Each trigger processes a bounded amount of work, and the database keeps enough state for later triggers to catch up missed periods.
+- Weekly exports become due on the organization's chosen day and time. The date range ends on the previous local calendar day and continues from the last weekly job's end date. Allow any still-open checkout windows to close before generating the detail, including overnight shifts. Keep already assigned periods intact when the weekly settings change.
+- Monthly summaries become due at 00:00 Asia/Kolkata on the third day of the following month. Use the previous calendar month. Reuse the dashboard's calculations and CSV escaping for both types. Files include attendance reporting fields and exclude audit reasons, account passwords and tokens.
+- Use one stable path per tenant, report type and period. Dropbox uploads overwrite the same path with automatic renaming disabled. Record failures with safe text and notify the super admin. On individual, review or bulk corrections, queue a new revision for every covering export job in the attendance transaction. If a correction arrives during processing, the newer revision remains due. Preserve all Supabase attendance under the 35-day target.
+
+## Database fields
+
+Continue to use `organization_settings.weekly_export_day` and `weekly_export_time`.
+
+| Table | Columns and constraints |
+|---|---|
+| `dropbox_connections` | `organization_id uuid` primary key and tenant FK. `account_id text`, `encrypted_refresh_token bytea`, `connected_at timestamptz`, `next_weekly_at timestamptz` and `next_monthly_at timestamptz`. Use a nullable credential for a disconnected organization while retaining scheduling position and history. |
+| `dropbox_oauth_states` | `state_hash text` primary key, `organization_id uuid`, `user_id uuid`, `session_hash text` and `expires_at timestamptz`. Tenant and user form a composite FK. Atomically consume state on callback. |
+| `export_jobs` | `id uuid` primary key, `organization_id uuid` tenant FK, `type text`, `period_start date`, `period_end date`, `due_at timestamptz`, `revision integer`, `path text`, `status text`, `attempts integer`, `last_error text`, `last_success timestamptz`. Unique tenant, type and period; status/type checks; index by status and due time. |
+
+Refresh credentials are encrypted and authenticated with a server-held key using tenant ID as associated data. Dropbox app credentials, the encryption key, and the trigger secret remain on the server.
+
+## Dropbox setup and live testing
+
+See [Dropbox credentials and B5 integration](../backend/README.md#dropbox-credentials-and-b5-integration) and [scheduler setup and live acceptance](../backend/README.md#scheduler-setup-and-live-acceptance).

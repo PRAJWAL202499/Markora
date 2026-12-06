@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: markora-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: prajwal
+    rootDir: backend
+    autoDeployTrigger: "off"
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: ">=22.19.0 <23"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: WEB_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_FILE
+        value: /etc/secrets/supabase-ca.crt
+      - key: ATTENDANCE_QR_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: EMAIL_VERIFICATION_URL
+        sync: false
+      - key: PASSWORD_RESET_URL
+        sync: false
+      - key: DROPBOX_APP_KEY
+        sync: false
+      - key: DROPBOX_APP_SECRET
+        sync: false
+      - key: DROPBOX_REDIRECT_URI
+        sync: false
+      - key: DROPBOX_SETTINGS_URL
+        sync: false
+      - key: DROPBOX_TOKEN_KEY
+        sync: false
+      - key: EXPORT_TRIGGER_SECRET
+        sync: false

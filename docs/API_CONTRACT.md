@@ -23,7 +23,7 @@ Super admin only writes outlets, calendar, settings and outlet admin accounts. O
 | Method/path | Input | Success data |
 |---|---|---|
 | GET /settings | — | qrIntervalSeconds,lateAllowanceMinutes,weeklyExportDay,weeklyExportTime |
-| PATCH /settings | subset of settings | updated settings |
+| PATCH /settings | subset of qrIntervalSeconds,lateAllowanceMinutes,weeklyExportDay,weeklyExportTime | updated settings |
 | GET /outlets | page,pageSize,search | list outlet objects |
 | POST /outlets | name,openingTime,closingTime,workingDays (ISO weekday numbers),timezone | outlet |
 | PATCH /outlets/:id | editable outlet fields, effectiveFrom | outlet |
@@ -35,7 +35,7 @@ Super admin only writes outlets, calendar, settings and outlet admin accounts. O
 | PATCH /outlet-admins/:id | active | admin |
 | POST /outlet-admins/:id/reset-password | — | temporaryPassword (one-time) |
 
-Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. Settings QR 5–30 integer seconds, default 30; lateAllowanceMinutes nonnegative and explicitly set at onboarding; proposed validation: deadline cannot exceed employee scheduled end (cap at end or reject conflicting config; agree before coding). Weekly day ISO 1–7/time local. Initial export schedule explicitly chosen before enabling. Keep historical calendar versions.
+Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. The QR interval is an integer from 5 through 30 seconds and defaults to 30. The super admin sets a nonnegative `lateAllowanceMinutes` at onboarding. The inclusive check-in deadline is the earlier of scheduled start plus that allowance and scheduled end. `weeklyExportDay` is an ISO weekday integer from 1 (Monday) through 7 (Sunday). `weeklyExportTime` is a 24-hour `HH:mm` time in Asia/Kolkata. Both are null before setup. Send both values on the first save. Later patches can change either and preserve omitted fields. Keep historical calendar versions.
 
 ## Shifts and employees
 Both admins scoped. No jobRole. No transfers. Shift assignment/override effective dates preserve history. Generated employee code e.g. EMP001; transaction-safe tenant counter; username lowercase normalized name, numeric suffix on conflict, database unique tenant+username. Proposed normalization: lowercase, ASCII transliteration if available, remove whitespace/punctuation, fallback employee code if empty; preserve actual full name.
@@ -57,10 +57,27 @@ Both admins scoped. No jobRole. No transfers. Shift assignment/override effectiv
 Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview is short-lived and bound to admin/tenant; confirm valid rows only after explicit preview acknowledgement, atomic valid batch. Duplicate names allowed; detect repeated batch with requestId, do not return passwords again on retry; return conflict with instructions to reset if lost. XLSX columns Employee ID, Full Name, Username, Temporary Password; no stored plaintext. Use safe spreadsheet cell encoding and no formula execution. Proposed import limit 500 rows, 2 MB. Employee sample `{id:"e1",employeeCode:"EMP001",fullName:"Prajwal",username:"prajwal",outletId:"o1",shiftId:"s1",active:true,deviceStatus:"PENDING"}`; shift `{id:"s1",outletId:"o1",name:"Morning",startTime:"08:00",endTime:"17:00"}`.
 
 ## Devices and kiosk
+
+Both owners approved the [A3 technical contract](A3_TECHNICAL_PROPOSAL.md), including the endpoint details, replay protocol and kiosk QR format.
+
+Sign the following seven UTF-8 lines with one LF between lines and no trailing LF. Take the `workDate` for the selected action from `GET /attendance/me/today` → `actionWorkDates`. The P-256 signature uses SHA-256 and standard Base64 of DER signature bytes. [Exact signing format](A3_TECHNICAL_PROPOSAL.md#mobile-signing-and-retries) · [Verification vector](A3_SIGNING_VECTOR.json)
+
+```text
+v1
+<deviceId>
+<requestId>
+<action>
+<workDate>
+<qrToken>
+<issuedAt>
+```
+
+For kiosk browser development use the same `localhost` hostname for web and API, with credentialed requests. Kiosk cookies retain their production security attributes. [Localhost and production cookie settings](A3_TECHNICAL_PROPOSAL.md#localhost-and-production-cookies)
+
 | Method/path | Input | Success data |
 |---|---|---|
 | POST /devices/enroll | publicKey,deviceLabel | deviceId,status:PENDING |
-| GET /devices/me | — | deviceId,status |
+| GET /devices/me | deviceId optional | deviceId,status |
 | GET /devices | outletId,status,page,pageSize | list devices |
 | POST /devices/:id/approve | — | device; revoke old approved key atomically |
 | POST /devices/:id/revoke | reason | device |
@@ -70,25 +87,32 @@ Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview
 | POST /kiosks/pair | pairingCode | restricted kiosk session cookie,outletName |
 | GET /kiosks/qr | kiosk cookie | qrToken,expiresAt,serverTime,refreshIntervalSeconds,outletName |
 
-Proposed device scheme: P-256 ECDSA SHA-256, public key SPKI PEM, signature base64 DER, private key OS secure storage (never upload). Sign UTF-8 canonical string `v1\n<deviceId>\n<requestId>\n<action>\n<qrToken>\n<issuedAt>` (actual LF, no terminal LF). issuedAt UTC ISO string; validate ±60s server time, QR expiry at receipt, approved key, employee session and unique requestId. Idempotency compares payload digest; replay identical returns previous result without extra punch; modified reuse rejected. Both agents must use same encoding/test vector; verify real phone before freezing cryptographic implementation. QR signed server token with outlet/org/kiosk/expiry and random nonce, short-lived, no secret in payload. Pairing code random, hashed, 5-min expiry proposed, rate limited, single use. Kiosk polling adopts settings; hide expired QR.
-
 ## Attendance and reviews
-Employee only punches. Admins may read/correct scoped data. Status enum `NOT_STARTED, CHECKED_IN, PRESENT, HALF_DAY, ABSENT, INCOMPLETE, EARLY_OUT_PENDING, HOLIDAY, HOLIDAY_WORK_PENDING, HOLIDAY_WORKED`. `late` boolean separate from status. credit null for unresolved, 1 present/holiday worked, .5 half, 0 absent/off (off not absent). Work date is shift start date. Proposed early-IN window begins at outlet opening or one hour before shift start for overnight if needed; jointly settle precise boundaries. OUT accepted for active IN, early OUT flagged, normal OUT final present; after shift end missing OUT becomes incomplete and blocks next IN; proposed allow late OUT only until next scheduled work window begins, otherwise admin resolves. Do not auto-invent OUT. Holiday punches pending approval. Status transitions evaluated server-side on reads/writes and scheduled sweep; exact deadline inclusive. Missing checkout takes priority over late cutoff in error message. Store actual UTC server timestamp.
+Employees punch for themselves. Admins may read and correct scoped data. Status enum `NOT_STARTED, CHECKED_IN, PRESENT, HALF_DAY, ABSENT, INCOMPLETE, EARLY_OUT_PENDING, HOLIDAY, HOLIDAY_WORK_PENDING, HOLIDAY_WORKED`. The `late` boolean is separate from status. Credit is null for unresolved records, 1 for present or approved holiday work, 0.5 for admin-assigned half days and 0 for absent or off days.
+
+### Approved attendance rules
+
+- Check-in opens 30 minutes before the effective scheduled start. The deadline is the earlier of scheduled start plus the organization's configurable late allowance and scheduled end. Both boundaries are inclusive. Reject a new IN after the effective deadline. A valid arrival after the scheduled start is late. An ordinary work date without a valid IN after the cutoff is absent. Holidays and weekly days off remain off days.
+- Checkout requires a valid IN and is accepted through four hours after the scheduled end, inclusive. Early checkout records the actual time and requires admin review. Normal checkout on an ordinary work date finalizes attendance as present. Holiday punches remain pending for approval. Only an authorized admin can assign a half day.
+- Once the checkout window expires, an IN without an OUT becomes incomplete and requires admin review. An unresolved prior incomplete record blocks the next check-in and takes priority over the new shift’s late cutoff. Only an authorized admin can resolve the incomplete record. Store only actual server-confirmed punch times.
+- The work date is the outlet-local date on which the shift starts. Overnight checkout and its four-hour window use the same work date and scheduled end recorded at IN. Store timestamps in UTC.
+
+A3 detects missing checkout and opens its review on employee attendance reads and punches. A4 must also detect expired open records when generating scoped admin pending reviews and attendance reports, including for employees who have made no subsequent requests.
 | Method/path | Input | Success data |
 |---|---|---|
-| GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,blockedReason,late |
-| POST /attendance/punch | action IN/OUT,qrToken,deviceId,requestId,issuedAt,signature | attendance record |
+| GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,actionWorkDates,blockedReason,late |
+| POST /attendance/punch | action IN/OUT,workDate,qrToken,deviceId,requestId,issuedAt,signature | attendance record |
 | GET /attendance/me/history | from,to,page,pageSize | list records |
 | GET /attendance | outletId,employeeId,from,to,status,page,pageSize | list records |
 | PATCH /attendance/:employeeId/:workDate | status,checkIn,checkOut,reason,requestId | attendance record |
 | GET /reviews | outletId,type,status,page,pageSize | list reviews |
 | POST /reviews/:id/resolve | status,checkIn,checkOut,reason,requestId | attendance record |
 | GET /attendance/audit | employeeId,from,to,page,pageSize | list audit entries |
-| POST /attendance/bulk/preview | workDate,outletId,employeeIds OR selectAll:true (explicit outlet/shift filter),status,optional checkIn/checkOut,reason | previewId,eligibleCount,conflicts,items |
+| POST /attendance/bulk/preview | workDate,outletId,optional shiftId,employeeIds OR selectAll:true,status,reason | previewId,eligibleCount,conflicts,items |
 | POST /attendance/bulk/confirm | previewId,requestId | updatedCount,failed:[{employeeId,code,message}] |
 
-No attendance upload endpoints. Single dashboard bulk tool, including holiday worked. Only eligible employees on date; select all means all matching filter, not current page. Explicit confirmation, reason, one audit per change. Preserve existing actual timestamps unless admin explicitly corrects them; missing values remain null, never fake scans. Holiday worked only on nonworking day; unselected remain holiday. Admin may assign PRESENT/HALF_DAY/ABSENT or HOLIDAY_WORKED as applicable, even if actual timestamps unavailable (audited manual decision). Correction resolves corresponding review and updates reports. Missing-OUT resolution unblocks next IN; no employee bypass. Error codes: QR_EXPIRED, QR_INVALID, WRONG_OUTLET, DEVICE_NOT_APPROVED, INVALID_SIGNATURE, DUPLICATE_PUNCH, OUT_WITHOUT_IN, CHECKIN_DEADLINE_PASSED, PREVIOUS_CHECKOUT_UNRESOLVED, ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED, REQUEST_ID_CONFLICT.
-Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","checkIn":"2026-12-06T02:30:00Z","checkOut":null,"status":"CHECKED_IN","late":false,"credit":null }`. Example today `{ "workDate":"2026-12-06","status":"NOT_STARTED","checkIn":null,"checkOut":null,"scheduledStart":"2026-12-06T02:30:00Z","scheduledEnd":"2026-12-06T11:30:00Z","checkInDeadline":"2026-12-06T04:30:00Z","allowedActions":["IN"],"blockedReason":null,"late":false }` (2h illustrative, not default).
+No attendance upload endpoints. Single dashboard bulk tool, including holiday worked. Only eligible employees on date; select all means all matching filter, not current page. Explicit confirmation, reason, one audit per change. Bulk marking preserves existing punch timestamps, including null values, and rejects checkIn and checkOut fields. Correct punch timestamps through the individual attendance correction or review resolution endpoint. Holiday worked only on nonworking day; unselected remain holiday. Admin may assign PRESENT/HALF_DAY/ABSENT or HOLIDAY_WORKED as applicable, even if actual timestamps unavailable (audited manual decision). Correction resolves corresponding review and updates reports. Missing-OUT resolution unblocks next IN; no employee bypass. Error codes: QR_EXPIRED, QR_INVALID, WRONG_OUTLET, DEVICE_NOT_APPROVED, INVALID_SIGNATURE, DUPLICATE_PUNCH, OUT_WITHOUT_IN, CHECKIN_DEADLINE_PASSED, PREVIOUS_CHECKOUT_UNRESOLVED, ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED, REQUEST_ID_CONFLICT.
+Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","checkIn":"2026-12-06T02:30:00Z","checkOut":null,"status":"CHECKED_IN","late":false,"credit":null }`. Example today `{ "workDate":"2026-12-06","status":"NOT_STARTED","checkIn":null,"checkOut":null,"scheduledStart":"2026-12-06T02:30:00Z","scheduledEnd":"2026-12-06T11:30:00Z","checkInDeadline":"2026-12-06T04:30:00Z","allowedActions":["IN"],"actionWorkDates":{"IN":"2026-12-06"},"blockedReason":null,"late":false }` (2h illustrative, not default).
 
 ## Reports, notifications, Dropbox
 | Method/path | Input | Success data |
@@ -98,11 +122,36 @@ Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","check
 | GET /reports/daily/download | from,to,outletId,employeeId,format csv/xlsx | file |
 | GET /notifications | unread,page,pageSize | items,unreadCount,page,pageSize,total |
 | POST /notifications/:id/read | — | ok:true |
-| GET /dropbox/status | — | connected,lastSuccess,lastError,nextRun |
-| POST /dropbox/connect | — | authorizationUrl (super admin) |
-| GET /dropbox/callback | code,state | redirect to settings, validate OAuth state |
+| GET /dropbox/status | — | connected,lastSuccess,lastError,nextRun (super admin) |
+| POST /dropbox/connect | — | authorizationUrl (super-admin web session) |
+| GET /dropbox/callback | code,state, or provider error with state | redirect to settings, validate OAuth state and originating web session |
 | POST /dropbox/disconnect | — | ok:true (super admin) |
-| GET /exports | type,status,page,pageSize | list jobs |
-| POST /exports/:id/retry | — | job (super admin) |
+| GET /exports | type,status,page,pageSize | items,page,pageSize,total (super admin) |
+| POST /exports/:id/retry | — | updated export job in data (super admin) |
 
-Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:"o1",scheduledDays:5,fullDays:3,halfDays:1,absentDays:1,offDays:1,holidayWorkedDays:0,pendingDays:0,totalCredit:3.5}`. Count through selected date (default today for current month, month end for past); no future absences. Report credit = full + .5*half + holidayWorked. Pending separate. Audit corrections recalculate. Notifications type MISSING_OUT, EARLY_OUT, DEVICE_APPROVAL, EXPORT_FAILURE; read independent of resolution; link to relevant scoped record. Dropbox OAuth per tenant, encrypted refresh token, no credentials exported. Weekly CSV daily detail; monthly CSV summary. Stable paths, retry safely and refresh corrected periods. Proposed scheduled execution via authenticated external trigger to wake Render, persisted due jobs, idempotent processing; provider/month-end timing require approval. Never rely on browser or sleeping process timer. No automatic purge until archive retrieval and correction verified.
+Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:"o1",scheduledDays:5,fullDays:3,halfDays:1,absentDays:1,offDays:1,holidayWorkedDays:0,pendingDays:0,totalCredit:3.5}`. Count through the selected date, defaulting to today for the current month and month end for past months. Report credit = full + .5*half + holidayWorked. Pending days are counted separately. Audit corrections recalculate reports. Notification types include MISSING_OUT, EARLY_OUT, DEVICE_APPROVAL and EXPORT_FAILURE. The last type links to an export job via `relatedId` and is visible to the organization's super admin.
+
+`GET /dropbox/status` returns `{"data":{"connected":false,"lastSuccess":null,"lastError":null,"nextRun":null}}`. `nextRun` is the server's UTC ISO timestamp for the earliest scheduled weekly or monthly period due, or null while disconnected or when no run is scheduled. It can be in the past while the scheduler catches up. It excludes retry timing and does not guarantee delivery at that instant. `lastSuccess` is the most recent successful upload time, and `lastError` is safe text from a currently failed job. Both can be null.
+
+The Dropbox callback redirects with HTTP 303 and `dropbox=connected` or `dropbox=error` in the settings URL. Invalid or expired state returns 400. Read the current connection from `GET /dropbox/status` after returning.
+
+Export job example returned under `data.items` by `GET /exports` and directly under `data` by `POST /exports/:id/retry`:
+
+```json
+{
+  "id": "4530ded0-5b8b-4df1-8d93-778ce678965c",
+  "type": "WEEKLY",
+  "periodStart": "2026-11-29",
+  "periodEnd": "2026-12-05",
+  "status": "QUEUED",
+  "attempts": 1,
+  "revision": 1,
+  "path": "/Markora/demo-north/Weekly_Attendance/2026/2026-11-29_to_2026-12-05.csv",
+  "lastError": null,
+  "lastSuccess": null
+}
+```
+
+Dates are inclusive. `type` is `WEEKLY` or `MONTHLY`. `status` is `QUEUED`, `FAILED` or `SUCCEEDED`. These same values apply to filters. `attempts` counts claimed processing attempts and `revision` starts at 1 and increases on attendance corrections. `lastError` is nullable safe text and `lastSuccess` is a nullable UTC ISO timestamp. Retry changes a failed job to `QUEUED` and clears the error. Repeating a retry on an already queued job returns its current state. A successful job that has no pending refresh returns 409. A foreign or unknown job returns 404.
+
+The [jointly approved A5 design](A5_TECHNICAL_PROPOSAL.md) covers the authenticated scheduler, overnight coverage, catch-up, Dropbox tokens, and export refresh. Automatic attendance deletion remains disabled.

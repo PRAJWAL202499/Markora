@@ -1,0 +1,15 @@
+{
+  "purpose": "Device signature verification only. The expired QR token is opaque fixture data.",
+  "publicKeySpkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHG4bQpXEWCEQU8Iqud4Zn8k/tKWTjjewjIjZAWk9VA0FGJdBs0RKif7K/K3eUR8DGEeA+ObaCqEck3wlMw3bxQ==",
+  "request": {
+    "deviceId": "44444444-4444-4444-8444-444444444444",
+    "requestId": "55555555-5555-4555-8555-555555555555",
+    "action": "OUT",
+    "workDate": "2026-12-05",
+    "qrToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6Im1hcmtvcmEtcXIrandzIn0.eyJ2IjoxLCJvcmdhbml6YXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsIm91dGxldElkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwia2lvc2tJZCI6IjMzMzMzMzMzLTMzMzMtNDMzMy04MzMzLTMzMzMzMzMzMzMzMyIsImlzc3VlZEF0TXMiOjE3OTY1MzE0MDAxMjMsImV4cGlyZXNBdE1zIjoxNzk2NTMxNDMwMTIzLCJub25jZSI6IkFBQUFBQUFBQUFBQUFBQUEifQ.MYFQ27HJVhgX9wud_lTJYMdkBPX1feOOMT7NUDWrbNI",
+    "issuedAt": "2026-12-06T04:30:00.123Z",
+    "signature": "MEUCIQDaaJ97X79Vc3ZDOXyBUUWxBOEa7M/M8SL0JVw5DFZIrgIgC7xOj2i3qi1Hq7hIAlfOG/O8D/3cy2ulAItSZcYBV1Q="
+  },
+  "expectedCanonicalSha256Hex": "97215a5e81f7d1a5bb89bfe4d3ba1d12867262185e5bea6d5840097c75757570",
+  "tamperedWorkDate": "2026-12-06"
+}
