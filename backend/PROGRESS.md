@@ -1,13 +1,22 @@
 # Backend progress
 
+Branch `prajwal`. A1–A5 and the A2 outlet-admin follow-up are complete. Hosted Supabase is at migration 012. Automatic attendance deletion stays disabled.
+
+## A2 follow-up — outlet-admin accounts
+
+- `59e908f` adds the four `/api/v1/outlet-admins` routes for super admins. They use account IDs, enforce organization and outlet scope, and share the tenant-wide username constraint with the other roles. Migration `012_outlet_admin_full_name.sql` adds nullable `users.full_name` for legacy compatibility. New accounts and resets use the shared temporary-password generator and require a password change. The existing database trigger revokes sessions on reset and deactivation.
+- Changed `src/outlet-admins.js`, app routing, shared name and password helpers and their employee callers, `test/outlet-admins.integration.js`, migration 012 and the [API contract](../docs/API_CONTRACT.md#organization-administration).
+- `node --test test/outlet-admins.integration.js` passed 3/3 and `npm.cmd run test:integration` passed 37/37 on separate fresh disposable PostgreSQL 18.7 databases. `npm.cmd test` passed 7/7. The successful HTTP test runs used host network access for loopback. Brevo and Dropbox were mocked in regression tests.
+- Applied migration 012 to hosted Supabase with the configured CA and verified TLS peer authorization. Read-only checks confirmed the migration entry, nullable text column, enabled revocation trigger and admin projection. The local API connected to Supabase returned health 204 and anonymous 401 on all four routes. The rollout created no hosted accounts or application records. The API revision has not been deployed.
+- Frontend handoff: use the paginated `data.items` list with optional `outletId`. Update rows using the PATCH response's `data` object. Display `data.temporaryPassword` once from create or reset and keep it out of client persistence and logs. The existing web login takes organization code, username and password. Route `mustChangePassword: true` to password change, then prompt for fresh sign-in. Allow a null name when rendering legacy accounts.
+- Next: deploy the committed API revision when ready and wire the web account management screen. No backend blockers for this follow-up.
+
 ## Imported snapshot — local review
 
 - Client workspace imported the supplied backend and API contract without changing server logic or migrations.
 - Re-ran backend unit tests (7/7) and the full integration suite (34/34) on disposable local PostgreSQL with UTF-8. Dropbox and Brevo used test doubles.
-- Review findings for backend-owner follow-up: the documented outlet-admin management routes are absent. Monthly reports omit in-progress check-ins from their response categories and only support an end date within the selected month. Agree on any contract changes before implementation.
+- Review findings for backend-owner follow-up: Monthly reports omit in-progress check-ins from their response categories and only support an end date within the selected month. Agree on any contract changes before implementation.
 - Live Brevo, Dropbox, scheduler, Render and physical-phone acceptance remain pending.
-
-Branch `prajwal`. A1–A5 backend implementation is complete. Hosted Supabase is at migration 011. Automatic attendance deletion stays disabled.
 
 ## A5 stage 8 — production setup and final verification
 
