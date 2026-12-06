@@ -5,11 +5,11 @@ import 'attendance.dart';
 void main() => runApp(const MarkoraApp());
 
 const sessionKey = 'markora.session';
-const _canvas = Color(0xfff7f6f1);
-const _ink = Color(0xff16271f);
-const _green = Color(0xff174c38);
-const _muted = Color(0xff4f6056);
-const _rule = Color(0xffc1c9c0);
+const _canvas = Color(0xfff7f8f8);
+const _ink = Color(0xff101715);
+const _green = Color(0xff025f32);
+const _muted = Color(0xff454d4a);
+const _rule = Color(0xffc5d2cc);
 
 class MarkoraApp extends StatelessWidget {
   const MarkoraApp({super.key});
@@ -28,14 +28,14 @@ class MarkoraApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: _canvas,
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xff133528),
-          foregroundColor: _canvas,
+          backgroundColor: Color(0xff053326),
+          foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           toolbarHeight: 68,
         ),
         inputDecorationTheme: const InputDecorationTheme(
           filled: true,
-          fillColor: Color(0xfffffefa),
+          fillColor: Color(0xfffcfcfc),
           labelStyle: TextStyle(color: _muted),
           contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 16),
           border: OutlineInputBorder(
@@ -62,6 +62,70 @@ class MarkoraApp extends StatelessWidget {
       home: const SignInPage(),
     );
   }
+}
+
+class _MarkoraWordmark extends StatelessWidget {
+  const _MarkoraWordmark({this.employee = false});
+  final bool employee;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const CustomPaint(size: Size(34, 22), painter: _MarkoraMark()),
+      const SizedBox(width: 7),
+      const Flexible(
+        child: Text(
+          'Markora',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.8,
+          ),
+        ),
+      ),
+      if (employee) ...[
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          width: 1,
+          height: 18,
+          color: const Color(0xff52786b),
+        ),
+        const Flexible(
+          child: Text(
+            'Employee',
+            style: TextStyle(fontSize: 14, color: Color(0xffdceee3)),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _MarkoraMark extends CustomPainter {
+  const _MarkoraMark();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 34, size.height / 22);
+    final mark = Path()
+      ..moveTo(0, 21)
+      ..lineTo(9, 2)
+      ..quadraticBezierTo(10.5, -1, 12.5, 2)
+      ..lineTo(17, 11)
+      ..lineTo(22, 2)
+      ..quadraticBezierTo(24, -1, 25.5, 2)
+      ..lineTo(34, 21)
+      ..lineTo(28, 21)
+      ..lineTo(23.5, 11)
+      ..lineTo(17, 21)
+      ..lineTo(10.5, 11)
+      ..lineTo(6, 21)
+      ..close();
+    canvas.drawPath(mark, Paint()..color = const Color(0xff05bf50));
+  }
+
+  @override
+  bool shouldRepaint(_MarkoraMark oldDelegate) => false;
 }
 
 class SignInPage extends StatefulWidget {
@@ -225,10 +289,7 @@ class _SignInPageState extends State<SignInPage> {
         _employeeUserId != null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text(
-            'Markora',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          title: const _MarkoraWordmark(employee: true),
           actions: [
             TextButton(
               onPressed: _busy ? null : _signOut,
@@ -249,12 +310,7 @@ class _SignInPageState extends State<SignInPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Markora',
-          style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.7),
-        ),
-      ),
+      appBar: AppBar(title: const _MarkoraWordmark()),
       body: SafeArea(
         child: _checking
             ? const Center(

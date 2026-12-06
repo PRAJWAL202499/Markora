@@ -286,7 +286,10 @@ class _AttendancePanelState extends State<AttendancePanel> {
               _StatusBanner(
                 status: statusTitle,
                 date: date,
-                complete: status == 'PRESENT' || status == 'HOLIDAY_WORKED',
+                complete:
+                    status == 'CHECKED_IN' ||
+                    status == 'PRESENT' ||
+                    status == 'HOLIDAY_WORKED',
               ),
               if (_busy)
                 const LinearProgressIndicator(
@@ -303,6 +306,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
                       children: [
                         Expanded(
                           child: _PunchTime(
+                            icon: Icons.north_east_rounded,
                             label: 'Check-in',
                             value: _today?['checkIn'],
                           ),
@@ -310,6 +314,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _PunchTime(
+                            icon: Icons.logout_rounded,
                             label: 'Check-out',
                             value: _today?['checkOut'],
                           ),
@@ -372,7 +377,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
               ),
               const SizedBox(height: 12),
               _AttendanceSection(
-                icon: Icons.history_rounded,
+                icon: Icons.schedule_rounded,
                 title: 'Recent attendance',
                 action: TextButton(
                   onPressed: _openHistory,
@@ -426,7 +431,7 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: const Color(0xff12523b),
+      color: const Color(0xff025f32),
       borderRadius: BorderRadius.circular(16),
     ),
     padding: const EdgeInsets.all(18),
@@ -434,7 +439,7 @@ class _StatusBanner extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 24,
-          backgroundColor: const Color(0xff297054),
+          backgroundColor: const Color(0xff048b49),
           foregroundColor: Colors.white,
           child: Icon(complete ? Icons.check_rounded : Icons.schedule_rounded),
         ),
@@ -489,8 +494,8 @@ class _AttendanceSection extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xfffffefa),
-      border: Border.all(color: const Color(0xffd9e1d9)),
+      color: const Color(0xfffcfcfc),
+      border: Border.all(color: const Color(0xffe6eae8)),
       borderRadius: BorderRadius.circular(14),
     ),
     child: Column(
@@ -519,27 +524,53 @@ class _AttendanceSection extends StatelessWidget {
 }
 
 class _PunchTime extends StatelessWidget {
-  const _PunchTime({required this.label, required this.value});
+  const _PunchTime({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+  final IconData icon;
   final String label;
   final Object? value;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: const Color(0xffedf2eb),
+      color: const Color(0xfff0f5f1),
       borderRadius: BorderRadius.circular(9),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Row(
       children: [
-        Text(label),
-        const SizedBox(height: 4),
-        Text(
-          _localTime(value) ?? '—',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: const Color(0xffe0f1e7),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 20, color: const Color(0xff06713b)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: Color(0xff454d4a)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _localTime(value) ?? '—',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xff053326),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     ),
