@@ -1,14 +1,19 @@
 # Backend progress
 
-Branch `prajwal`. A1–A4 backend implementation is ready. Supabase has migrations 001–008 as of the read-only A4 preflight. A4 migrations 009–010 are verified locally and pending hosted rollout.
+Branch `prajwal`. A1–A4 backend implementation is complete. Supabase has migrations 001–010.
+
+## A4 stage 4 — hosted migration and smoke verification
+
+- After local regressions passed, `npm.cmd run db:migrate` applied `009_attendance_audit.sql` and `010_notifications.sql` to configured Supabase over certificate-verified TLS.
+- A read-only query verified both migration entries, both tables, the append-only audit trigger and notification uniqueness. All 12 A4 routes returned 401 for anonymous requests from a local Express instance configured for Supabase. Hosted smoke created no application records.
+- Files: this progress log. Web, mobile and real-phone acceptance remain pending. A5 has not started.
 
 ## A4 stage 3 — reports and notifications
 
 - Added live outlet-local month-to-date summaries, report filters and monthly/daily CSV and XLSX downloads. Reports derive absences from the cutoff, count holidays and holiday work separately, and open missing-checkout reviews even when the employee makes no further requests.
 - Added the scoped in-app bell with per-recipient read state. The review list includes attendance exceptions and device approvals. Use existing device routes to resolve device approvals. Reading an alert leaves its review open.
-- Files: `migrations/010_notifications.sql`, `src/{admin-attendance,app,attendance-reports,employee-xlsx,notifications}.js`, `test/attendance-reports.integration.js`, `README.md` and this log.
+- Files: `migrations/010_notifications.sql`, `src/{admin-attendance,app,attendance-reports,employee-xlsx,notifications}.js`, `test/attendance-reports.integration.js`, `README.md` and this log. Commit `e31c406`.
 - `npm.cmd test` passed 7/7. `npm.cmd run test:integration` passed 30/30 on fresh disposable PostgreSQL 18, including all A1–A3 regressions and A4 scope, audit integrity, historical corrections, bulk rollback/retries, holiday credits, reports, notifications and signed next-day check-in.
-- Next: apply migrations 009–010 and verify hosted schema and anonymous route guards without test data. Web and mobile client acceptance remains pending.
 
 ## A4 stage 2 — bulk attendance
 
