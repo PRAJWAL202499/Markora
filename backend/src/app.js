@@ -1,6 +1,8 @@
 import express from 'express';
 import { authRouter } from './auth.js';
 import { apiError } from './http.js';
+import { outletsRouter } from './outlets.js';
+import { shiftsRouter } from './shifts.js';
 
 export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification } = {}) {
   const app = express();
@@ -18,14 +20,18 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
       res.set('Access-Control-Allow-Credentials', 'true');
     }
     if (req.method === 'OPTIONS' && origin) {
-      res.set('Access-Control-Allow-Methods', 'GET, POST');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
       res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       return res.sendStatus(204);
     }
     next();
   });
   app.use(express.json({ limit: '16kb' }));
-  if (pool) app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification }));
+  if (pool) {
+    app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification }));
+    app.use('/api/v1/outlets', outletsRouter({ pool, webOrigin }));
+    app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
+  }
 
   app.use((_req, res) => apiError(res, 404, 'NOT_FOUND', 'Route not found.'));
   app.use((error, _req, res, next) => {

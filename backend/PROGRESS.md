@@ -1,12 +1,9 @@
-# backend progress — current snapshot
-Status: A1 complete. Local PostgreSQL and hosted Supabase verified.
-Branch: `prajwal`.
-Completed: Express and PostgreSQL configuration, private `markora` schema with tenant/outlet keys, atomic registration, salted scrypt passwords, revocable 12-hour sessions, web CSRF checks, account roles and first-login password change. Email verification uses hashed 24-hour tokens. Registration preserves the tenant if delivery fails, with resend available to its super admin.
-Local verification: `npm.cmd ci` succeeded, `npm.cmd test` 3/3, `npm.cmd run test:integration` 8/8 on PostgreSQL 18.7 with mocked Brevo. Migration and seed reruns, server startup, seeded mobile login and scoped `/auth/me` passed.
-Hosted verification: `node --env-file=.env --input-type=module` verified client TLS with `DATABASE_CA_FILE` and read both A1 migration records in a read-only transaction. On port 3000, `GET /api/v1/auth/me` returned 401, missing login fields returned 400, and login for a confirmed nonexistent tenant returned 401. No hosted seed, test records, or sessions were created.
-Git: `git check-ignore` confirmed `.env` variants and credential exports are ignored. A quiet `git grep --cached` found no configured credential values.
-Ready under `/api/v1/auth`: register, login, me, logout, change-password, verify-email and resend-verification. Local seed codes `demo-north` and `demo-south` share usernames `owner`, `admin` and `employee`. See `README.md` for client wiring and setup.
-Files: `PROGRESS.md` in this follow-up.
-Next: A2 when explicitly requested.
-Pending external checks: live Brevo delivery and forgot/reset password are scheduled for A5.
-Contract changes: none.
+# Backend progress
+
+Branch `prajwal`. A1 complete. Local and hosted Supabase TLS connectivity were previously verified. A2 stage 1 complete.
+
+- Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.
+- Tests on disposable local PostgreSQL 18: `npm.cmd test` 3/3 and `npm.cmd run test:integration` 10/10. New tests exercise role and scope failures, invalid inputs, holiday changes, and dated history.
+- Files: `migrations/003_outlet_calendar.sql`, `src/{app,management,outlets,shifts}.js`, `test/{calendar.integration,management-fixture}.js`, and `PROGRESS.md`.
+- Next: A2 manual employee management, then names-only bulk import and one-time XLSX credentials.
+- Contract changes: none. The A2 routes and schema received joint approval. Apply A2 migrations to an isolated integration database before client testing. Hosted Supabase was untouched. Live Brevo and password recovery remain A5.
