@@ -37,6 +37,10 @@ test('returns JSON errors and allows only the configured web origin', async (t) 
   await once(server, 'listening');
   const url = `http://127.0.0.1:${server.address().port}/api/v1/unknown`;
 
+  const health = await fetch(new URL('/healthz', url));
+  assert.equal(health.status, 204);
+  assert.equal(health.headers.get('cache-control'), 'no-store');
+
   const missing = await fetch(url);
   assert.equal(missing.status, 404);
   assert.equal((await missing.json()).error.code, 'NOT_FOUND');

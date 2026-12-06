@@ -17,6 +17,7 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
+  app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').status(204).end());
 
   app.use('/api/v1', (req, res, next) => {
     const origin = req.get('Origin');
