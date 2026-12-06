@@ -9,6 +9,11 @@ void main() => runApp(const MarkoraApp());
 const apiBase = String.fromEnvironment('MARKORA_API_BASE_URL');
 const storage = FlutterSecureStorage();
 const sessionKey = 'markora.session';
+const _canvas = Color(0xfff7f6f1);
+const _ink = Color(0xff16271f);
+const _green = Color(0xff174c38);
+const _muted = Color(0xff4f6056);
+const _rule = Color(0xffc1c9c0);
 
 class ApiException implements Exception {
   const ApiException(this.message, this.code);
@@ -70,10 +75,43 @@ class MarkoraApp extends StatelessWidget {
       title: 'Markora',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff174c38)),
-        scaffoldBackgroundColor: const Color(0xfff7f6f1),
+        colorScheme: ColorScheme.fromSeed(seedColor: _green).copyWith(
+          primary: _green,
+          onPrimary: Colors.white,
+          surface: _canvas,
+          onSurface: _ink,
+        ),
+        scaffoldBackgroundColor: _canvas,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xff133528),
+          foregroundColor: _canvas,
+          surfaceTintColor: Colors.transparent,
+          toolbarHeight: 68,
+        ),
         inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
+          filled: true,
+          fillColor: Color(0xfffffefa),
+          labelStyle: TextStyle(color: _muted),
+          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+            borderSide: BorderSide(color: _rule),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
       ),
       home: const SignInPage(),
@@ -94,6 +132,7 @@ class _SignInPageState extends State<SignInPage> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _newPassword = TextEditingController();
+  final _visiblePasswords = <TextEditingController>{};
   String? _token;
   String? _account;
   String? _message;
@@ -203,7 +242,10 @@ class _SignInPageState extends State<SignInPage> {
       if (mounted) {
         _password.clear();
         _newPassword.clear();
-        setState(() => _busy = false);
+        setState(() {
+          _visiblePasswords.clear();
+          _busy = false;
+        });
       }
     }
   }
@@ -221,7 +263,12 @@ class _SignInPageState extends State<SignInPage> {
   Widget build(BuildContext context) {
     final signedIn = _token != null && !_changeRequired;
     return Scaffold(
-      appBar: AppBar(title: const Text('Markora')),
+      appBar: AppBar(
+        title: const Text(
+          'Markora',
+          style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.7),
+        ),
+      ),
       body: SafeArea(
         child: _checking
             ? const Center(
@@ -231,7 +278,7 @@ class _SignInPageState extends State<SignInPage> {
               )
             : Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: AutofillGroup(
@@ -246,11 +293,47 @@ class _SignInPageState extends State<SignInPage> {
                                   : _changeRequired
                                   ? 'Change password'
                                   : 'Employee sign in',
-                              style: Theme.of(context).textTheme.headlineMedium,
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.8,
+                                  ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 8),
+                            Text(
+                              signedIn
+                                  ? 'Employee account'
+                                  : _changeRequired
+                                  ? 'Choose a new password, then sign in again.'
+                                  : 'Use the credentials your administrator gave you.',
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodyMedium?.copyWith(color: _muted),
+                            ),
+                            const SizedBox(height: 24),
                             if (signedIn)
-                              Text(_account ?? '')
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xffe9efe5),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline,
+                                      color: _green,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(_account ?? 'Active session'),
+                                    ),
+                                  ],
+                                ),
+                              )
                             else ...[
                               if (!_changeRequired) ...[
                                 _field(
@@ -276,7 +359,7 @@ class _SignInPageState extends State<SignInPage> {
                               if (_changeRequired)
                                 _field(
                                   _newPassword,
-                                  'New password (at least 15 characters)',
+                                  'New password',
                                   hint: AutofillHints.newPassword,
                                   secret: true,
                                   minimum: 15,
@@ -293,31 +376,42 @@ class _SignInPageState extends State<SignInPage> {
                               ),
                             ],
                             if (_token != null)
-                              TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        try {
-                                          await request(
-                                            'logout',
-                                            token: _token,
-                                            body: {},
-                                          );
-                                        } on ApiException catch (error) {
-                                          if (error.code != 'UNAUTHENTICATED') {
-                                            rethrow;
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: OutlinedButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _run(() async {
+                                          try {
+                                            await request(
+                                              'logout',
+                                              token: _token,
+                                              body: {},
+                                            );
+                                          } on ApiException catch (error) {
+                                            if (error.code !=
+                                                'UNAUTHENTICATED') {
+                                              rethrow;
+                                            }
                                           }
-                                        }
-                                        await _clearSession();
-                                      }),
-                                child: const Text('Sign out'),
+                                          await _clearSession();
+                                        }),
+                                  child: const Text('Sign out'),
+                                ),
                               ),
                             if (_message case final message?)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: Semantics(
                                   liveRegion: true,
-                                  child: Text(message),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xffe9efe5),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(message),
+                                  ),
                                 ),
                               ),
                           ],
@@ -339,16 +433,39 @@ class _SignInPageState extends State<SignInPage> {
     bool trim = false,
     int minimum = 1,
   }) {
+    final visible = _visiblePasswords.contains(controller);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
         controller: controller,
         enabled: !_busy,
-        obscureText: secret,
+        obscureText: secret && !visible,
         autocorrect: false,
         enableSuggestions: !secret,
         autofillHints: hint == null ? null : [hint],
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: minimum > 1 ? 'At least $minimum characters' : null,
+          suffixIcon: secret
+              ? IconButton(
+                  tooltip: visible ? 'Hide $label' : 'Show $label',
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          if (visible) {
+                            _visiblePasswords.remove(controller);
+                          } else {
+                            _visiblePasswords.add(controller);
+                          }
+                        }),
+                  icon: Icon(
+                    visible
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                )
+              : null,
+        ),
         validator: (value) {
           final text = value ?? '';
           return (trim ? text.trim() : text).length < minimum

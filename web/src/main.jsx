@@ -117,17 +117,21 @@ function SessionView({ user, onLogout, onPasswordChanged }) {
 
   const admin = user.role === 'SUPER_ADMIN' || user.role === 'OUTLET_ADMIN';
   return (
-    <main className="dashboard" aria-labelledby="page-title">
+    <div className="dashboard">
       <header className="dashboard-header">
-        <div>
-          <h1 id="page-title">{admin ? 'Attendance workspace' : 'Markora'}</h1>
-          <p>{user.username} · {user.organizationCode}{admin ? (user.role === 'SUPER_ADMIN' ? ' · Organization administrator' : ' · Outlet administrator') : ''}</p>
+        <div className="wordmark"><span className="mark" aria-hidden="true" />Markora</div>
+        <div className="dashboard-account">
+          <strong>{user.username}</strong>
+          <span>{user.organizationCode}</span>
         </div>
         <button className="secondary" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </header>
-      {error && <p className="error" role="alert">{error}</p>}
-      {admin ? <Management user={user} /> : <p>Open the Markora Android app to access employee attendance.</p>}
-    </main>
+      {admin ? <Management user={user} sessionError={error} /> : <main className="dashboard-content">
+        <h1 id="page-title">Employee account</h1>
+        {error && <p className="error" role="alert">{error}</p>}
+        <p>Open the Markora Android app to access employee attendance.</p>
+      </main>}
+    </div>
   );
 }
 

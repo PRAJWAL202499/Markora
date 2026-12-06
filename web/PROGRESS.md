@@ -15,3 +15,8 @@
 - Verified with Edge and disposable UTF-8 PostgreSQL: outlet/shift/employee creation, employee edit, import preview with a rejected row, XLSX download, device approve/revoke, narrow viewport, and employee mobile API sign-in with a forced password change. Web production build passed.
 - Hosted B1 sign-in and session restore passed through the frontend's same-origin /api/v1 rewrite. Flutter staging APK built, installed, and launched on a Motorola Edge 50 Fusion. Hosted Flutter employee sign-in awaits a staging employee created in B2.
 - Dropbox remains deferred until B5. At B5 use the staging web origin and verify that the OAuth callback returns through the session-bearing origin before enabling exports or the scheduler.
+
+### B2 interface polish
+
+- Web: branded workspace header, desktop section rail, responsive employee list, clearer primary actions and status text. Reviewed desktop and mobile browser screenshots using disposable fixture data. Re-ran the B2 management workflow against local PostgreSQL.
+- Android: refined authentication screens and independent show/hide controls for password fields. Flutter analysis, widget test and staging debug APK build passed. Updated APK installed and launched on the connected Motorola while preserving app data.

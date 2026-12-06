@@ -6,7 +6,7 @@ import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, u
 const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export function Management({ user }) {
+export function Management({ user, sessionError }) {
   const [tab, setTab] = useState('Employees');
   const [version, setVersion] = useState(0);
   const [outletVersion, setOutletVersion] = useState(0);
@@ -19,11 +19,17 @@ export function Management({ user }) {
     if (outletChanged) setOutletVersion(value => value + 1);
   }
 
-  return <>
+  return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
       {tabs.map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-        className="secondary" onClick={() => { setTab(name); setNotice(''); }}>{name}</button>)}
+        onClick={() => { setTab(name); setNotice(''); }}>{name}</button>)}
     </nav>
+    <main className="dashboard-content" aria-labelledby="page-title">
+    <header className="workspace-heading">
+      <h1 id="page-title">Attendance workspace</h1>
+      <p>{owner ? 'Organization administrator' : 'Outlet administrator'}</p>
+    </header>
+    {sessionError && <p className="error" role="alert">{sessionError}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     <Result state={outlets}>{items => {
       const settings = { outlets: items, owner, version, changed };
@@ -34,7 +40,8 @@ export function Management({ user }) {
         default: return <EmployeeManagement {...settings} />;
       }
     }}</Result>
-  </>;
+    </main>
+  </div>;
 }
 
 function OutletManagement({ outlets, owner, changed }) {
@@ -128,9 +135,12 @@ function EmployeeManagement({ outlets, version, changed }) {
   const employee = item && `employees/${item.id}`;
 
   return <>
-    <div className="actions manage-tools">
-      <button className="secondary" disabled={!outlets.length} onClick={() => open({ mode: 'create' })}>Add employee</button>
-      <button className="secondary" disabled={!outlets.length} onClick={() => open({ mode: 'import' })}>Import employees</button>
+    <div className="manage-heading">
+      <h2 id="employees-title">Employees</h2>
+      <div className="actions">
+        <button className="secondary" disabled={!outlets.length} onClick={() => open({ mode: 'import' })}>Import employees</button>
+        <button className="secondary accent-action" disabled={!outlets.length} onClick={() => open({ mode: 'create' })}>Add employee</button>
+      </div>
     </div>
     {!outlets.length && <p>Add an outlet and a shift before creating employees.</p>}
     {credentials && <section className="manage-panel" aria-label="Temporary credentials">

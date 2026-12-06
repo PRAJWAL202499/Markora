@@ -82,7 +82,6 @@ export function EmployeeDirectory({ outlets = [], onManage }) {
 
   return (
     <section aria-labelledby="employees-title">
-      <h2 id="employees-title">Employees</h2>
       <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), outlet, page: 1 }); }}>
         <div className="field">
           <label htmlFor="employee-search">Search employees</label>
@@ -99,14 +98,19 @@ export function EmployeeDirectory({ outlets = [], onManage }) {
       </form>
       {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load({ ...query })}>Retry</button></div>
         : !result ? <p role="status">Loading employees…</p>
-        : !result.items.length ? <p role="status">{query.search ? 'No employees match your search.' : 'No employees in your scope yet.'}</p>
+        : !result.items.length ? <p className="directory-empty" role="status">{query.search ? 'No employees match your search.' : 'No employees in your scope yet.'}</p>
         : <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Employee directory">
-            <table>
-              <thead><tr><th scope="col">Employee ID</th><th scope="col">Full name</th><th scope="col">Username</th><th scope="col">Outlet</th><th scope="col">Account</th><th scope="col">Device</th>{onManage && <th scope="col">Actions</th>}</tr></thead>
-              <tbody>{result.items.map(employee => <tr key={employee.id}><td>{employee.employeeCode}</td><td>{employee.fullName}</td><td>{employee.username}</td>
-                <td>{outletNames.get(employee.outletId) ?? '—'}</td><td>{employee.active ? 'Active' : 'Inactive'}</td><td>{employee.deviceStatus ?? '—'}</td>
-                {onManage && <td><div className="actions">
+            <table className="employee-table" role="table">
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Employee ID</th><th scope="col" role="columnheader">Full name</th><th scope="col" role="columnheader">Username</th><th scope="col" role="columnheader">Outlet</th><th scope="col" role="columnheader">Account</th><th scope="col" role="columnheader">Device</th>{onManage && <th scope="col" role="columnheader">Actions</th>}</tr></thead>
+              <tbody role="rowgroup">{result.items.map(employee => <tr key={employee.id} role="row">
+                <td role="cell" data-label="Employee ID">{employee.employeeCode}</td>
+                <td role="cell" data-label="Full name">{employee.fullName}</td>
+                <td role="cell" data-label="Username">{employee.username}</td>
+                <td role="cell" data-label="Outlet">{outletNames.get(employee.outletId) ?? '—'}</td>
+                <td role="cell" data-label="Account"><span className="account-state" data-active={employee.active}>{employee.active ? 'Active' : 'Inactive'}</span></td>
+                <td role="cell" data-label="Device">{{ APPROVED: 'Approved', PENDING: 'Pending', REVOKED: 'Revoked' }[employee.deviceStatus] ?? '—'}</td>
+                {onManage && <td role="cell"><div className="actions">
                   <button className="secondary" onClick={() => onManage('Edit employee', employee)}>Edit</button>
                   <button className="secondary" onClick={() => onManage(employee.active ? 'Deactivate' : 'Reactivate', employee)}>{employee.active ? 'Deactivate' : 'Reactivate'}</button>
                   <button className="secondary" onClick={() => onManage('Reset password', employee)}>Reset password</button>
