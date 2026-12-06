@@ -2,6 +2,13 @@
 
 Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the configured Supabase database.
 
+## A3 stage 1 — effective schedules
+
+- Added a backend schedule resolver using existing A2 tables and dated employee eligibility, outlet calendars, assignments and overrides. Resolves an explicit outlet-local work date to UTC start/end and the V4.1 late cutoff. It handles overnight shifts and scopes lookups to the employee, outlet and tenant.
+- Files: `src/attendance-schedule.js`, `test/attendance-schedule.integration.js`, `PROGRESS.md`.
+- `node --test test/attendance-schedule.integration.js` passed 1/1. `npm.cmd test` passed 3/3. `npm.cmd run test:integration` passed 17/17, including the A2 import suite. Database writes were confined to disposable local PostgreSQL 18.
+- Next: test confirmed attendance decisions. Device, kiosk and punch routes, schema and scan window policies await joint approval. No A3 API or migration is active. Contract changes: none.
+
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.
 - Ready under `/api/v1/employees`: scoped lists, manual creation, dated shift assignments and hours overrides, deactivate/reactivate, and password reset. Passwords are returned once, then A1 requires a change at login. Deactivation revokes sessions and closes eligibility after the current work date.
 - Bulk endpoints: `GET /employees/import-template`, `POST /employees/import/preview`, and `POST /employees/import/confirm` under `/api/v1`. The owner selects an outlet and shift. Outlet admins are bound to their assigned outlet. A preview accepts names-only CSV/XLSX up to 500 rows and 2 MB, expires after 15 minutes, and flags invalid and duplicate rows. Confirmation creates all valid employees atomically and serves the XLSX once.
