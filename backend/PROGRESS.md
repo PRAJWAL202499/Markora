@@ -7,7 +7,12 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - Added a backend schedule resolver using existing A2 tables and dated employee eligibility, outlet calendars, assignments and overrides. Resolves an explicit outlet-local work date to UTC start/end and the V4.1 late cutoff. It handles overnight shifts and scopes lookups to the employee, outlet and tenant.
 - Files: `src/attendance-schedule.js`, `test/attendance-schedule.integration.js`, `PROGRESS.md`.
 - `node --test test/attendance-schedule.integration.js` passed 1/1. `npm.cmd test` passed 3/3. `npm.cmd run test:integration` passed 17/17, including the A2 import suite. Database writes were confined to disposable local PostgreSQL 18.
-- Next: test confirmed attendance decisions. Device, kiosk and punch routes, schema and scan window policies await joint approval. No A3 API or migration is active. Contract changes: none.
+
+## A3 stage 2 — confirmed attendance decisions
+
+- Added internal rules for the inclusive late cutoff, off-day status, early checkout, normal completion and prior missing checkout taking priority over the current cutoff. The rules use the stored end time for an existing scan and leave early or missing checkouts pending without assigning a half day or inventing an OUT.
+- Files: `src/attendance-rules.js`, `test/attendance-rules.test.js`, `PROGRESS.md`. `npm.cmd test` passed 6/6. `npm.cmd run test:integration` passed 17/17 on disposable local PostgreSQL 18, including the optimized A2 bulk import tests.
+- A3 remains incomplete. The backend and client owners need to approve the device, QR and attendance API and schema, signature and replay format, early-IN and last allowed OUT boundaries, and when pending state is materialized. V4.1 defines the cutoff as start plus allowance; the proposed cap or rejection in the contract also needs agreement. Device and kiosk lifecycle, QR and replay verification, atomic punch persistence, and admin resolution integration are pending. No A3 routes are active, so QR, device, duplicate and concurrent punch tests remain pending. No contract changes or A3 migrations.
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.
 - Ready under `/api/v1/employees`: scoped lists, manual creation, dated shift assignments and hours overrides, deactivate/reactivate, and password reset. Passwords are returned once, then A1 requires a change at login. Deactivation revokes sessions and closes eligibility after the current work date.
