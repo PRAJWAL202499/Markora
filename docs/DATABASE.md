@@ -20,7 +20,7 @@ A owns SQL migrations in backend/migrations/. Use PostgreSQL UUID primary keys, 
 | auth_tokens | user_id, purpose VERIFY_EMAIL/RESET, token_hash, expires_at, used_at |
 | employee_devices | id, employee_id, organization_id, public_key, label, status, approved_at, revoked_at; partial unique approved per employee |
 | kiosks | id, organization_id, outlet_id, name, active, pairing_code_hash, pairing_expiry, pairing_used_at |
-| attendance | id, organization_id, outlet_id, employee_id, work_date, check_in/out nullable, status, late, credit numeric nullable, scheduled_start/end UTC, cutoff_at UTC, applied_schedule_snapshot; unique employee/work_date; check OUT >= IN if both exist |
+| attendance | id, organization_id, outlet_id, employee_id, work_date, check_in/out nullable, status, late, credit numeric nullable, scheduled_start/end UTC, cutoff_at UTC (earlier of start plus allowance and end), applied_schedule_snapshot; unique employee/work_date; check OUT >= IN if both exist |
 | attendance_audit_logs | id, organization_id, outlet_id, employee_id, attendance_id, work_date, actor_user_id, before_json, after_json, reason, created_at; append-only via app; no cascading deletion |
 | reviews | id, organization_id, outlet_id, employee_id, attendance_id nullable, device_id nullable, type, state, created_at, resolved_at, resolved_by; one open review per issue |
 | notifications | id, organization_id, recipient_user_id, type, related_id, read_at, created_at; scope checked on retrieval |

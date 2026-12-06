@@ -35,7 +35,7 @@ Super admin only writes outlets, calendar, settings and outlet admin accounts. O
 | PATCH /outlet-admins/:id | active | admin |
 | POST /outlet-admins/:id/reset-password | — | temporaryPassword (one-time) |
 
-Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. The QR interval is an integer from 5 through 30 seconds and defaults to 30. The super admin sets a nonnegative `lateAllowanceMinutes` at onboarding. Attendance uses the scheduled start plus that allowance as its inclusive check-in deadline. The export weekday uses ISO 1–7 and the time is local. Choose the initial export schedule before enabling it. Keep historical calendar versions.
+Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. The QR interval is an integer from 5 through 30 seconds and defaults to 30. The super admin sets a nonnegative `lateAllowanceMinutes` at onboarding. The inclusive check-in deadline is the earlier of scheduled start plus that allowance and scheduled end. The export weekday uses ISO 1–7 and the time is local. Choose the initial export schedule before enabling it. Keep historical calendar versions.
 
 ## Shifts and employees
 Both admins scoped. No jobRole. No transfers. Shift assignment/override effective dates preserve history. Generated employee code e.g. EMP001; transaction-safe tenant counter; username lowercase normalized name, numeric suffix on conflict, database unique tenant+username. Proposed normalization: lowercase, ASCII transliteration if available, remove whitespace/punctuation, fallback employee code if empty; preserve actual full name.
@@ -78,12 +78,12 @@ Employees punch for themselves. Admins may read and correct scoped data. Status 
 
 ### Approved attendance rules
 
-- Check-in opens 30 minutes before the effective scheduled start. The deadline is the scheduled start plus the organization’s configurable late allowance. Both boundaries are inclusive. A valid arrival after the scheduled start is late. An ordinary work date without a valid IN after the cutoff is absent. Holidays and weekly days off remain off days.
+- Check-in opens 30 minutes before the effective scheduled start. The deadline is the earlier of scheduled start plus the organization's configurable late allowance and scheduled end. Both boundaries are inclusive. Reject a new IN after the effective deadline. A valid arrival after the scheduled start is late. An ordinary work date without a valid IN after the cutoff is absent. Holidays and weekly days off remain off days.
 - Checkout requires a valid IN and is accepted through four hours after the scheduled end, inclusive. Early checkout records the actual time and requires admin review. Normal checkout on an ordinary work date finalizes attendance as present. Holiday punches remain pending for approval. Only an authorized admin can assign a half day.
 - Once the checkout window expires, an IN without an OUT becomes incomplete and requires admin review. An unresolved prior incomplete record blocks the next check-in and takes priority over the new shift’s late cutoff. Only an authorized admin can resolve the incomplete record. Store only actual server-confirmed punch times.
 - The work date is the outlet-local date on which the shift starts. Overnight checkout and its four-hour window use the same work date and scheduled end recorded at IN. Store timestamps in UTC.
 
-The API below remains proposed. When to persist derived state during requests and how to resolve work dates for overlapping windows are technical decisions for joint approval.
+The API below awaits client-owner confirmation. A3 may detect missing checkout and open its review on employee attendance reads and punches without a scheduler. A4 must also detect expired open records when generating scoped admin pending reviews and attendance reports, including for employees who have made no subsequent requests.
 | Method/path | Input | Success data |
 |---|---|---|
 | GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,actionWorkDates,blockedReason,late |

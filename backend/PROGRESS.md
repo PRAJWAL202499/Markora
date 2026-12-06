@@ -26,6 +26,13 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - Files: `docs/A3_TECHNICAL_PROPOSAL.md`, `docs/API_CONTRACT.md`, `docs/DATABASE.md` and this log. A Node documentation check verified all 15 endpoint entries against the shared API, cross-links and signed work-date alignment. This stage changed documentation only. The stage 3 backend results above are the latest test run.
 - Next and blocker: backend and client owners must jointly approve the proposal before migrations or routes are implemented. Device lifecycle, pairing, QR validation, atomic punches and their integration tests remain pending. Live admin correction remains A4.
 
+## A3 stage 5 — shift-end cap and missing-checkout handoff
+
+- The effective IN deadline is now the earlier of start plus the organization allowance and scheduled end. The existing decisions accept the deadline itself and reject a scan immediately afterward. Covered daytime and overnight shifts with oversized allowances.
+- Files: `src/attendance-schedule.js`, `test/attendance-schedule.integration.js`, the shared A3 proposal, API, database and context docs, and this log. Docs specify request-time detection for A3 and detection in admin pending reviews and attendance reports for A4. No routes or migrations.
+- `npm.cmd test` passed 6/6 and `npm.cmd run test:integration` passed 17/17 on disposable local PostgreSQL 18, including A2 import regressions.
+- Backend owner approved the proposal with clarifications. Next: publish the signing vector and localhost cookie instructions for client-owner confirmation.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.

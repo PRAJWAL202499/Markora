@@ -32,7 +32,7 @@ export async function resolveAttendanceSchedule(db, { organizationId, outletId, 
     )
     SELECT work_date::text AS "workDate", working_day AS "workingDay",
       scheduled_start AS "scheduledStart", scheduled_end AS "scheduledEnd",
-      scheduled_start + make_interval(mins => late_allowance_minutes) AS "checkInDeadline"
+      LEAST(scheduled_end, scheduled_start + make_interval(mins => late_allowance_minutes)) AS "checkInDeadline"
     FROM scheduled_instants
     WHERE scheduled_end > scheduled_start
   `, [organizationId, outletId, employeeId, workDate]);

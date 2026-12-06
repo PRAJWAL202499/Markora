@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { attendanceStateAt, ordinaryCheckInDecision } from '../src/attendance-rules.js';
 import { resolveAttendanceSchedule } from '../src/attendance-schedule.js';
 import { migrate } from '../src/migrate.js';
 import { testPool } from './test-database.js';
@@ -57,6 +58,17 @@ test('attendance resolves effective local schedules and checks employee, outlet 
     assert.equal(await resolve('2026-12-15'), null);
     for (const field of ['organizationId', 'outletId', 'employeeId']) {
       assert.equal(await resolveAttendanceSchedule(db, { ...scope, [field]: randomUUID(), workDate: '2026-12-10' }), null);
+    }
+
+    await db.query('UPDATE markora.organization_settings SET late_allowance_minutes = 600 WHERE organization_id = $1',
+      [organizationId]);
+    for (const workDate of ['2026-12-07', '2026-12-10']) {
+      const capped = await resolve(workDate);
+      assert.deepEqual(capped.checkInDeadline, capped.scheduledEnd);
+      assert.deepEqual(ordinaryCheckInDecision(capped, [], capped.scheduledEnd), { late: true, blockedReason: null });
+      const afterEnd = new Date(+capped.scheduledEnd + 1);
+      assert.deepEqual(ordinaryCheckInDecision(capped, [], afterEnd), { blockedReason: 'CHECKIN_DEADLINE_PASSED' });
+      assert.deepEqual(attendanceStateAt(capped, null, afterEnd), { status: 'ABSENT', credit: 0 });
     }
   } finally {
     try {
