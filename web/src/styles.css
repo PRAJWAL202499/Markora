@@ -182,3 +182,11 @@ input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--gree
   .employee-table td:last-child:not([data-label]) { grid-column: 1 / -1; }
   .employee-table td .actions { flex-wrap: wrap; }
 }
+
+.link-button { display: inline-flex; align-items: center; text-decoration: none; }
+.kiosk-display { display: grid; justify-items: center; align-content: start; gap: 18px; min-height: 100svh; padding: 32px 20px; text-align: center; }
+.kiosk-brand { color: var(--green); }
+.kiosk-brand .mark { background: var(--green); }
+.kiosk-display .manage-panel { width: min(100%, 420px); text-align: left; }
+.kiosk-display img { width: min(100%, 420px); height: auto; }
+.pairing-code { font-size: 1.1rem; overflow-wrap: anywhere; }

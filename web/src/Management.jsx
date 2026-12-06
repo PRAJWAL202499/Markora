@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { apiRequest } from './auth.js';
 import { EmployeeDirectory } from './Workspace.jsx';
 import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, useRequestId } from './ManagementUi.jsx';
+import { KioskAdmin } from './Kiosk.jsx';
 
 const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -21,7 +22,7 @@ export function Management({ user, sessionError }) {
 
   return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
-      {tabs.map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+      {(owner ? [...tabs, 'Kiosks'] : tabs).map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
         onClick={() => { setTab(name); setNotice(''); }}>{name}</button>)}
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
@@ -37,6 +38,7 @@ export function Management({ user, sessionError }) {
         case 'Outlets': return <OutletManagement {...settings} />;
         case 'Shifts': return <ShiftManagement {...settings} />;
         case 'Devices': return <DeviceManagement {...settings} />;
+        case 'Kiosks': return owner ? <KioskAdmin {...settings} /> : null;
         default: return <EmployeeManagement {...settings} />;
       }
     }}</Result>

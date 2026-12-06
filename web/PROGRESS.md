@@ -20,3 +20,11 @@
 
 - Web: branded workspace header, desktop section rail, responsive employee list, clearer primary actions and status text. Reviewed desktop and mobile browser screenshots using disposable fixture data. Re-ran the B2 management workflow against local PostgreSQL.
 - Android: refined authentication screens and independent show/hide controls for password fields. Flutter analysis, widget test and staging debug APK build passed. Updated APK installed and launched on the connected Motorola while preserving app data.
+
+## B3 attendance
+
+- B2 hosted checkpoint passed: the newly created staging employee reached Signed in on the Motorola handset.
+- B3 branch: feature/b3-attendance. Web kiosk administration, pairing, rotating QR and countdown; Android Keystore enrollment, status, scanner and signed actions, request-preserving retry, and history.
+- Verified: production web build; real API browser registration, cookie pairing, QR rendering/refresh and revocation against disposable PostgreSQL; B2 browser regressions passed; shared A3 signing vector, Flutter analyze and widget test passed.
+- Required for staging: keep the /api/v1/* rewrite first and add a /kiosk → /index.html rewrite to the frontend Static Site. Real Android IN/OUT and wrong-outlet rejection remain the B3 acceptance gate.
+- No independent changes to the shared contract, database, or server. Dropbox remains due in B5.

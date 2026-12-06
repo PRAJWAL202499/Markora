@@ -1,70 +1,15 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'api.dart';
+import 'attendance.dart';
 
 void main() => runApp(const MarkoraApp());
 
-const apiBase = String.fromEnvironment('MARKORA_API_BASE_URL');
-const storage = FlutterSecureStorage();
 const sessionKey = 'markora.session';
 const _canvas = Color(0xfff7f6f1);
 const _ink = Color(0xff16271f);
 const _green = Color(0xff174c38);
 const _muted = Color(0xff4f6056);
 const _rule = Color(0xffc1c9c0);
-
-class ApiException implements Exception {
-  const ApiException(this.message, this.code);
-  final String message;
-  final String? code;
-}
-
-Future<Map<String, dynamic>> request(
-  String path, {
-  Map<String, Object>? body,
-  String? token,
-}) async {
-  final base = Uri.tryParse(apiBase);
-  if (base == null || base.scheme != 'https' || base.host.isEmpty) {
-    throw const ApiException(
-      'Configure the HTTPS Markora API URL to sign in.',
-      null,
-    );
-  }
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final uri = Uri.parse(
-      '${apiBase.replaceFirst(RegExp(r'/$'), '')}/auth/$path',
-    );
-    final request = await client.openUrl(body == null ? 'GET' : 'POST', uri);
-    request.followRedirects = false;
-    if (token != null) {
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-    }
-    if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
-    }
-    final response = await request.close().timeout(const Duration(seconds: 15));
-    final text = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(const Duration(seconds: 15));
-    final json = jsonDecode(text) as Map<String, dynamic>;
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final error = json['error'] as Map<String, dynamic>?;
-      throw ApiException(
-        error?['message'] as String? ?? 'The request failed.',
-        error?['code'] as String?,
-      );
-    }
-    return json['data'] as Map<String, dynamic>;
-  } finally {
-    client.close(force: true);
-  }
-}
 
 class MarkoraApp extends StatelessWidget {
   const MarkoraApp({super.key});
@@ -135,6 +80,7 @@ class _SignInPageState extends State<SignInPage> {
   final _visiblePasswords = <TextEditingController>{};
   String? _token;
   String? _account;
+  String? _employeeUserId;
   String? _message;
   bool _checking = true;
   bool _busy = false;
@@ -151,10 +97,11 @@ class _SignInPageState extends State<SignInPage> {
       final saved = await storage.read(key: sessionKey);
       if (saved != null) {
         try {
-          final user = await request('me', token: saved);
+          final user = await request('auth/me', token: saved);
           if (user['role'] == 'EMPLOYEE') {
             _token = saved;
             _account = user['username'] as String;
+            _employeeUserId = user['id'] as String;
           } else {
             await storage.delete(key: sessionKey);
           }
@@ -182,7 +129,7 @@ class _SignInPageState extends State<SignInPage> {
     await _run(() async {
       if (_changeRequired) {
         await request(
-          'change-password',
+          'auth/change-password',
           token: _token,
           body: {
             'currentPassword': _password.text,
@@ -195,7 +142,7 @@ class _SignInPageState extends State<SignInPage> {
       }
 
       final data = await request(
-        'login',
+        'auth/login',
         body: {
           'organizationCode': _organization.text.trim(),
           'username': _username.text.trim(),
@@ -206,7 +153,7 @@ class _SignInPageState extends State<SignInPage> {
       final user = data['user'] as Map<String, dynamic>;
       final token = data['accessToken'] as String;
       if (user['role'] != 'EMPLOYEE') {
-        await request('logout', body: {}, token: token);
+        await request('auth/logout', body: {}, token: token);
         throw const ApiException(
           'Use the Markora website for administrator accounts.',
           null,
@@ -215,6 +162,7 @@ class _SignInPageState extends State<SignInPage> {
       await storage.write(key: sessionKey, value: token);
       _token = token;
       _account = user['username'] as String;
+      _employeeUserId = user['id'] as String;
       _changeRequired = data['mustChangePassword'] == true;
     });
   }
@@ -223,6 +171,7 @@ class _SignInPageState extends State<SignInPage> {
     await storage.delete(key: sessionKey);
     _token = null;
     _account = null;
+    _employeeUserId = null;
     _changeRequired = false;
   }
 
@@ -375,6 +324,11 @@ class _SignInPageState extends State<SignInPage> {
                                 ),
                               ),
                             ],
+                            if (signedIn && _employeeUserId != null)
+                              AttendancePanel(
+                                userId: _employeeUserId!,
+                                token: _token!,
+                              ),
                             if (_token != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
@@ -384,7 +338,7 @@ class _SignInPageState extends State<SignInPage> {
                                       : () => _run(() async {
                                           try {
                                             await request(
-                                              'logout',
+                                              'auth/logout',
                                               token: _token,
                                               body: {},
                                             );

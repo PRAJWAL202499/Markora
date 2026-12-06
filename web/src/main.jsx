@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { authRequest } from './auth.js';
 import { AccountForm } from './Workspace.jsx';
 import { Management } from './Management.jsx';
+import { KioskDisplay } from './Kiosk.jsx';
 import sayaBanner from './assets/saya-enterprises.png';
 import './styles.css';
 
@@ -181,4 +182,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(location.pathname === '/kiosk' ? <KioskDisplay /> : <App />);
