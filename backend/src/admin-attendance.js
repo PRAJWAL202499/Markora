@@ -174,6 +174,21 @@ export async function applyCorrections(db, actor, targets, change, at) {
     FROM jsonb_to_recordset($5::jsonb) AS entries(outlet uuid, employee uuid, "workDate" date,
       attendance uuid, "before" jsonb, "after" jsonb)
   `, [actor.organization_id, actor.id, change.reason, at, JSON.stringify(audit)]);
+  // Scheduling takes this lock before creating jobs. A new job either sees this
+  // committed correction in its CSV or is included in the refresh below.
+  await db.query('SELECT 1 FROM markora.organization_settings WHERE organization_id = $1 FOR SHARE',
+    [actor.organization_id]);
+  await db.query(`
+    WITH affected AS (
+      SELECT id FROM markora.export_jobs j WHERE organization_id = $1
+        AND EXISTS (SELECT 1 FROM unnest($2::date[]) AS changed(work_date)
+          WHERE changed.work_date BETWEEN j.period_start AND j.period_end)
+      ORDER BY id FOR UPDATE
+    )
+    UPDATE markora.export_jobs j SET revision = j.revision + 1, status = 'QUEUED',
+      due_at = CASE WHEN j.status = 'QUEUED' THEN j.due_at ELSE $3 END, last_error = NULL
+    FROM affected WHERE j.id = affected.id
+  `, [actor.organization_id, [...new Set(after.map(({ workDate }) => workDate))], at]);
   await db.query(`
     UPDATE markora.reviews SET state = 'RESOLVED', resolved_at = $2, resolved_by = $3
     WHERE attendance_id = ANY($1::uuid[]) AND state = 'OPEN'

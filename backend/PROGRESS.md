@@ -2,6 +2,12 @@
 
 Branch `prajwal`. A1–A4 are complete. Hosted Supabase is at migration 010. A5 recovery and deployment preparation are complete locally.
 
+## A5 stage 7 — archived corrections
+
+- Individual corrections, review resolutions and bulk confirmations queue revised weekly and monthly exports in the attendance transaction. Duplicate receipts and unchanged corrections leave revisions unchanged. Concurrent uploads and corrections preserve the newer revision for the next trigger.
+- `node --test test/dropbox.integration.js test/attendance.integration.js` passed 12/12 on fresh disposable PostgreSQL 18 with mocked Dropbox HTTPS. Confirmed refresh after 35 days, stable paths, corrected CSV values, tenant isolation and retained attendance and audit rows.
+- Files: `src/admin-attendance.js`, `test/dropbox.integration.js` and this log. Next: production setup, full regression and migration verification.
+
 ## A5 stage 6 — scheduled exports, history and retry
 
 - Added weekly settings, persisted catch-up for weekly and monthly periods, protected `POST /internal/exports/run`, and shared report CSV generation. Overnight checkout windows can defer an export. Dropbox uploads overwrite a stable path. History and retries are super-admin scoped. Failed jobs create in-app alerts.

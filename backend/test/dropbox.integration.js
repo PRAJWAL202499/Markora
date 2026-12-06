@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parse } from 'csv-parse/sync';
 import { createDropboxClient, dropboxConfig } from '../src/dropbox-client.js';
 import { randomToken, sessionCookie, tokenHash } from '../src/session.js';
@@ -154,8 +155,6 @@ async function schedulerFixture(t) {
   await f.pool.query(`INSERT INTO markora.dropbox_connections
     (organization_id, account_id, encrypted_refresh_token, connected_at, next_monthly_at)
     VALUES ($1, $2, $3, $4, '2027-01-02T18:30:00Z')`, [org.id, accountId, encrypted, at]);
-  t.after(() => f.pool.query('UPDATE markora.dropbox_connections SET encrypted_refresh_token = NULL WHERE organization_id = $1',
-    [org.id]).catch(() => {}));
   async function trigger(secret = triggerSecret) {
     const response = await fetch(f.base.replace('/api/v1', '/internal/exports/run'), {
       method: 'POST', headers: { Authorization: 'Bearer ' + secret },
@@ -287,4 +286,109 @@ test('weekly and monthly scheduling catches up, waits through checkout, and retr
   assert.equal(files.size, 6);
   await request('/dropbox/disconnect', org.owner, 'POST');
   assert.equal((await status()).nextRun, null);
+});
+
+test('individual, review and bulk corrections refresh old archives atomically on the same paths', async (t) => {
+  const f = await schedulerFixture(t);
+  const { pool, org, request, trigger, files, control, setTime } = f;
+  const outlet = await f.outlet(org, { timezone: 'Asia/Kolkata' });
+  const staff = await f.employee(org, outlet);
+  const foreign = await f.organization();
+  const settings = await request('/settings', org.owner, 'PATCH', { weeklyExportDay: 1, weeklyExportTime: '00:00' });
+  assert.equal(settings.status, 200);
+  const mark = (day, input) => request('/attendance/' + staff.id + '/' + day, org.owner, 'PATCH', input);
+  const data = (status) => ({ status, reason: 'Fixture reason', requestId: randomUUID() });
+  assert.equal((await mark('2026-12-24', data('PRESENT'))).status, 200);
+  const { rows: [{ id: attendanceId }] } = await pool.query(`INSERT INTO markora.attendance
+    (organization_id,outlet_id,employee_id,work_date,check_in,check_out,status,
+      scheduled_start,scheduled_end,cutoff_at,applied_schedule_snapshot)
+    VALUES ($1,$2,$3,'2026-12-27','2026-12-27T02:30Z','2026-12-27T09:00Z','EARLY_OUT_PENDING',
+      '2026-12-27T02:30Z','2026-12-27T13:30Z','2026-12-27T04:30Z','{"workingDay":true}') RETURNING id`,
+  [org.id, outlet.id, staff.id]);
+  const { rows: [{ id: reviewId }] } = await pool.query(`INSERT INTO markora.reviews
+    (organization_id,outlet_id,employee_id,attendance_id,type)
+    VALUES ($1,$2,$3,$4,'EARLY_OUT') RETURNING id`, [org.id, outlet.id, staff.id, attendanceId]);
+  setTime('2027-01-03T06:00:00Z');
+  assert.equal((await trigger()).data.succeeded, 2);
+  async function jobs(token = org.owner) {
+    return (await request('/exports', token)).data.items;
+  }
+  const original = await jobs();
+  const weekly = original.find(({ type }) => type === 'WEEKLY');
+  const monthly = original.find(({ type }) => type === 'MONTHLY');
+  assert.equal(files.size, 2);
+  assert.ok(original.every(({ revision, status }) => revision === 1 && status === 'SUCCEEDED'));
+  await pool.query(`INSERT INTO markora.export_jobs (organization_id,type,period_start,period_end,due_at,path,status)
+    VALUES ($1,'WEEKLY','2026-12-21','2026-12-27','2026-12-27','/foreign/test.csv','SUCCEEDED')`, [foreign.id]);
+
+  setTime('2027-02-10T08:00:00Z');
+  // Keep this test focused on revisions. Catch-up across missed periods is exercised separately.
+  await pool.query(`UPDATE markora.dropbox_connections SET
+    next_weekly_at = '2027-02-14T18:30Z', next_monthly_at = '2027-03-02T18:30Z' WHERE organization_id = $1`, [org.id]);
+  const correction = data('HALF_DAY');
+  assert.equal((await mark('2026-12-24', correction)).status, 200);
+  assert.equal((await mark('2026-12-24', correction)).status, 200);
+  assert.equal((await mark('2026-12-24', data('HALF_DAY'))).status, 200);
+  assert.equal((await mark('2026-12-24', data('HOLIDAY_WORKED'))).status, 409);
+  assert.ok((await jobs()).every(({ revision, status, lastSuccess }) => revision === 2 && status === 'QUEUED' && lastSuccess));
+
+  let entered;
+  let release;
+  const uploading = new Promise((resolve) => { entered = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  control.beforeWrite = () => { entered(); return gate; };
+  const processing = trigger();
+  let duringUpload;
+  try {
+    await Promise.race([uploading, processing.then(() => assert.fail('The refreshed report never reached Dropbox.'))]);
+    duringUpload = mark('2026-12-24', data('ABSENT'));
+    let blocked = false;
+    for (let attempt = 0; attempt < 60 && !blocked; attempt++) {
+      const { rows: [{ waiting }] } = await pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+          AND query LIKE '%WITH affected AS (%' AND pid <> pg_backend_pid()) AS waiting`);
+      blocked = waiting;
+      if (!blocked) await sleep(10);
+    }
+    assert.equal(blocked, true);
+  } finally {
+    release();
+    control.beforeWrite = null;
+  }
+  assert.equal((await duringUpload).status, 200);
+  assert.equal((await processing).status, 200);
+  assert.ok((await jobs()).every(({ revision, status }) => revision === 3 && status === 'QUEUED'));
+
+  const preview = await request('/attendance/bulk/preview', org.owner, 'POST', {
+    workDate: '2026-12-25', outletId: outlet.id, employeeIds: [staff.id], status: 'PRESENT', reason: 'Fixture bulk',
+  });
+  assert.equal(preview.data.eligibleCount, 1);
+  const confirm = { previewId: preview.data.previewId, requestId: randomUUID() };
+  assert.equal((await request('/attendance/bulk/confirm', org.owner, 'POST', confirm)).data.updatedCount, 1);
+  assert.equal((await request('/attendance/bulk/confirm', org.owner, 'POST', confirm)).data.updatedCount, 1);
+  const resolved = await request('/reviews/' + reviewId + '/resolve', org.owner, 'POST', data('HALF_DAY'));
+  assert.equal(resolved.status, 200);
+  assert.equal(resolved.data.checkOut, '2026-12-27T09:00:00.000Z');
+  assert.ok((await jobs()).every(({ revision, status }) => revision === 5 && status === 'QUEUED'));
+  assert.equal((await jobs(foreign.owner))[0].revision, 1);
+
+  assert.equal((await trigger()).data.succeeded, 2);
+  const after = await jobs();
+  assert.deepEqual(after.map(({ id, path, revision, status }) => [id, path, revision, status]),
+    original.map(({ id, path }) => [id, path, 5, 'SUCCEEDED']));
+  assert.equal(files.size, 2);
+  const detail = parse(files.get(weekly.path), { bom: true, columns: true });
+  assert.deepEqual(detail.filter((day) => ['2026-12-24', '2026-12-25', '2026-12-27'].includes(day['Work Date']))
+    .map((day) => [day.Status, day['Check Out (UTC)']]), [
+    ['ABSENT', ''], ['PRESENT', ''], ['HALF_DAY', '2026-12-27T09:00:00.000Z'],
+  ]);
+  const [summary] = parse(files.get(monthly.path), { bom: true, columns: true });
+  assert.deepEqual([summary['Full Days'], summary['Half Days'], summary['Pending Days'], summary['Total Credit']],
+    ['1', '1', '0', '1.5']);
+  const audit = await request('/attendance/audit?employeeId=' + staff.id, org.owner);
+  assert.equal(audit.data.total, 5);
+  const { rows: [{ count }] } = await pool.query('SELECT count(*)::int FROM markora.attendance WHERE employee_id = $1',
+    [staff.id]);
+  assert.equal(count, 3);
+  await request('/dropbox/disconnect', org.owner, 'POST');
 });
