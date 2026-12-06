@@ -1,5 +1,12 @@
 # Backend progress
 
+## Imported snapshot — local review
+
+- Client workspace imported the supplied backend and API contract without changing server logic or migrations.
+- Re-ran backend unit tests (7/7) and the full integration suite (34/34) on disposable local PostgreSQL with UTF-8. Dropbox and Brevo used test doubles.
+- Review findings for backend-owner follow-up: the documented outlet-admin management routes are absent. Monthly reports omit in-progress check-ins from their response categories and only support an end date within the selected month. Agree on any contract changes before implementation.
+- Live Brevo, Dropbox, scheduler, Render and physical-phone acceptance remain pending.
+
 Branch `prajwal`. A1–A5 backend implementation is complete. Hosted Supabase is at migration 011. Automatic attendance deletion stays disabled.
 
 ## A5 stage 8 — production setup and final verification
