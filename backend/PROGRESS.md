@@ -46,6 +46,12 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - Added migration 006, employee enrollment/status, scoped admin list/approval/revocation, and atomic replacement. A2 employee lists now show the stored device status. Updated device/session code and integration fixtures.
 - `npm.cmd run test:integration` passed 18/18 on disposable PostgreSQL, including concurrent replacement and the full A1/A2 regression suite. Next: kiosk pairing, settings and rotating QR.
 
+## A3 stage 8 — organization settings, kiosks and QR
+
+- Added migration 007 and super-admin settings and kiosk routes. Kiosk pairing consumes a five-minute code once, issues the restricted Secure, HttpOnly cookie, and supports immediate revocation. QR reads sign fresh scoped HS256 tokens and use the current 5–30 second interval.
+- Files: migration 007, `src/{app,config,kiosks,qr-token,settings}.js`, `.env.example`, and kiosk/config tests. Configure `ATTENDANCE_QR_SECRET` on the API server to enable QR issuance.
+- `npm.cmd test` passed 7/7. `node --test test/kiosks.integration.js test/devices.integration.js` passed 2/2 on disposable PostgreSQL, including concurrent pairing, scope, expiry, cookie attributes and settings bounds. Next: attendance persistence and punch acceptance.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.

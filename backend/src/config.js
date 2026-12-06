@@ -16,5 +16,13 @@ export function readConfig(env = process.env) {
   const hops = env.TRUST_PROXY_HOPS ?? '0';
   if (!/^\d$/.test(hops)) throw new Error('TRUST_PROXY_HOPS must be an integer from 0 to 9.');
 
-  return { port: Number(portValue), webOrigin, trustProxyHops: Number(hops) };
+  let qrSecret;
+  if (env.ATTENDANCE_QR_SECRET) {
+    const encoded = env.ATTENDANCE_QR_SECRET;
+    qrSecret = Buffer.from(encoded, 'base64url');
+    if (qrSecret.length !== 32 || qrSecret.toString('base64url') !== encoded) {
+      throw new Error('ATTENDANCE_QR_SECRET must encode 32 bytes as unpadded Base64url.');
+    }
+  }
+  return { port: Number(portValue), webOrigin, trustProxyHops: Number(hops), ...(qrSecret && { qrSecret }) };
 }

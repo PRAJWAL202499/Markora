@@ -3,10 +3,12 @@ import { authRouter } from './auth.js';
 import { devicesRouter } from './devices.js';
 import { employeesRouter } from './employees.js';
 import { apiError } from './http.js';
+import { kiosksRouter } from './kiosks.js';
 import { outletsRouter } from './outlets.js';
+import { settingsRouter } from './settings.js';
 import { shiftsRouter } from './shifts.js';
 
-export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification } = {}) {
+export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification, qrSecret, now = () => new Date() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxyHops);
@@ -36,6 +38,8 @@ export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerificatio
     app.use('/api/v1/shifts', shiftsRouter({ pool, webOrigin }));
     app.use('/api/v1/employees', employeesRouter({ pool, webOrigin }));
     app.use('/api/v1/devices', devicesRouter({ pool, webOrigin }));
+    app.use('/api/v1/settings', settingsRouter({ pool, webOrigin }));
+    app.use('/api/v1/kiosks', kiosksRouter({ pool, webOrigin, qrSecret, now }));
   }
 
   app.use((_req, res) => apiError(res, 404, 'NOT_FOUND', 'Route not found.'));

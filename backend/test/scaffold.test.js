@@ -12,6 +12,9 @@ test('reads environment defaults and rejects invalid or insecure production valu
   assert.throws(() => readConfig({ WEB_ORIGIN: 'https://example.test/wrong' }), /WEB_ORIGIN/);
   assert.throws(() => readConfig({ NODE_ENV: 'production' }), /HTTPS/);
   assert.throws(() => createPool('postgresql://somewhere/db?sslmode=disable'), /DATABASE_URL/);
+  assert.throws(() => readConfig({ ATTENDANCE_QR_SECRET: 'too-short' }), /ATTENDANCE_QR_SECRET/);
+  const key = Buffer.alloc(32, 7);
+  assert.deepEqual(readConfig({ ATTENDANCE_QR_SECRET: key.toString('base64url') }).qrSecret, key);
 });
 
 test('requires complete production email configuration and binds links to the trusted web origin', async () => {
