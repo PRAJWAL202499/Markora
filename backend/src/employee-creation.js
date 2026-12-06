@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { getOutlet, invalid, label, localDate, missing, conflict } from './management.js';
 import { hashPassword } from './passwords.js';
 import { getShift, shiftTimesAt } from './shifts.js';
@@ -28,11 +28,20 @@ export async function reserveRequest(db, actor, operation, requestId, payload) {
     + ' VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [...key, digest],
   );
   if (result.rowCount) return;
+  await checkRequestUnused(db, actor, operation, requestId, payload);
+  conflict('This request is already in use.');
+}
+
+export async function checkRequestUnused(db, actor, operation, requestId, payload) {
+  const key = [actor.organization_id, actor.id, operation, requestId];
   const { rows: [receipt] } = await db.query(
     'SELECT payload_hash FROM markora.request_receipts WHERE organization_id = $1 AND actor_id = $2'
     + ' AND operation = $3 AND request_id = $4', key,
   );
-  if (receipt.payload_hash !== digest) conflict('This requestId was used with different input.', 'REQUEST_ID_CONFLICT');
+  if (!receipt) return;
+  if (receipt.payload_hash !== payloadDigest(payload)) {
+    conflict('This requestId was used with different input.', 'REQUEST_ID_CONFLICT');
+  }
   conflict('This request was already completed. Reset the employee password if the credentials were lost.');
 }
 
@@ -63,21 +72,14 @@ function usernameBase(fullName, employeeCode) {
   return normalized.slice(0, 64) || employeeCode.toLowerCase();
 }
 
-async function insertAccount(db, org, outletId, fullName, employeeCode, passwordHash, nextSuffix) {
-  const base = usernameBase(fullName, employeeCode);
+function allocateUsername(base, taken, nextSuffix) {
   for (let index = nextSuffix.get(base) ?? 1; ; index += 1) {
     const suffix = index === 1 ? '' : String(index);
     const username = base.slice(0, 64 - suffix.length) + suffix;
-    const { rows: [user] } = await db.query(
-      'INSERT INTO markora.users (organization_id, outlet_id, username, password_hash, role, must_change_password)'
-      + ' VALUES ($1, $2, $3, $4, \'EMPLOYEE\', true)'
-      + ' ON CONFLICT (organization_id, username) DO NOTHING RETURNING id, username',
-      [org, outletId, username, passwordHash],
-    );
-    if (user) {
-      nextSuffix.set(base, index + 1);
-      return user;
-    }
+    if (taken.has(username)) continue;
+    taken.add(username);
+    nextSuffix.set(base, index + 1);
+    return username;
   }
 }
 
@@ -88,28 +90,42 @@ export async function createEmployees(db, { outlet, shift, today }, entries) {
     + ' WHERE id = $1 RETURNING employee_code_counter', [org, entries.length],
   );
   if (!counter) missing('Organization');
-  const last = counter.employee_code_counter;
-  const created = [];
+  // Updating the counter locks the organization until commit. Manual and bulk creation share this lock.
+  const { rows: users } = await db.query('SELECT username FROM markora.users WHERE organization_id = $1', [org]);
+  const taken = new Set(users.map(({ username }) => username));
   const nextSuffix = new Map();
-  for (const [index, { fullName, temporaryPassword, passwordHash }] of entries.entries()) {
-    const employeeCode = 'EMP' + String(last - entries.length + index + 1).padStart(3, '0');
-    const user = await insertAccount(db, org, outlet.id, fullName, employeeCode, passwordHash, nextSuffix);
-    const { rows: [{ id }] } = await db.query(
-      'INSERT INTO markora.employees (organization_id, outlet_id, user_id, employee_code, full_name)'
-      + ' VALUES ($1, $2, $3, $4, $5) RETURNING id', [org, outlet.id, user.id, employeeCode, fullName],
-    );
-    await db.query('INSERT INTO markora.employee_active_periods (organization_id, employee_id, active_from)'
-      + ' VALUES ($1, $2, $3)', [org, id, today]);
-    await db.query('INSERT INTO markora.shift_assignments'
-      + ' (organization_id, outlet_id, employee_id, shift_id, effective_from) VALUES ($1, $2, $3, $4, $5)',
-    [org, outlet.id, id, shift.id, today]);
-    created.push({
-      employee: {
-        id, employeeCode, fullName, username: user.username, outletId: outlet.id, shiftId: shift.id,
-        active: true, deviceStatus: 'PENDING', startTimeOverride: null, endTimeOverride: null,
-      },
-      temporaryPassword,
-    });
-  }
-  return created;
+  const first = counter.employee_code_counter - entries.length + 1;
+  const employees = entries.map(({ fullName }, index) => {
+    const employeeCode = 'EMP' + String(first + index).padStart(3, '0');
+    return {
+      id: randomUUID(), employeeCode, fullName, outletId: outlet.id, shiftId: shift.id,
+      username: allocateUsername(usernameBase(fullName, employeeCode), taken, nextSuffix),
+      active: true, deviceStatus: 'PENDING', startTimeOverride: null, endTimeOverride: null,
+    };
+  });
+  const userIds = employees.map(() => randomUUID());
+  const employeeIds = employees.map(({ id }) => id);
+  await db.query(
+    'INSERT INTO markora.users (organization_id, outlet_id, id, username, password_hash, role, must_change_password)'
+    + ' SELECT $1, $2, id, username, password_hash, \'EMPLOYEE\', true'
+    + ' FROM unnest($3::uuid[], $4::text[], $5::text[]) AS accounts(id, username, password_hash)',
+    [org, outlet.id, userIds, employees.map(({ username }) => username), entries.map(({ passwordHash }) => passwordHash)],
+  );
+  await db.query(
+    'INSERT INTO markora.employees (organization_id, outlet_id, id, user_id, employee_code, full_name)'
+    + ' SELECT $1, $2, id, user_id, employee_code, full_name'
+    + ' FROM unnest($3::uuid[], $4::uuid[], $5::text[], $6::text[]) AS employees(id, user_id, employee_code, full_name)',
+    [org, outlet.id, employeeIds, userIds, employees.map(({ employeeCode }) => employeeCode),
+      employees.map(({ fullName }) => fullName)],
+  );
+  await db.query(
+    'INSERT INTO markora.employee_active_periods (organization_id, employee_id, active_from)'
+    + ' SELECT $1, id, $3 FROM unnest($2::uuid[]) AS employees(id)', [org, employeeIds, today],
+  );
+  await db.query(
+    'INSERT INTO markora.shift_assignments (organization_id, outlet_id, employee_id, shift_id, effective_from)'
+    + ' SELECT $1, $2, id, $4, $5 FROM unnest($3::uuid[]) AS employees(id)',
+    [org, outlet.id, employeeIds, shift.id, today],
+  );
+  return employees.map((employee, index) => ({ employee, temporaryPassword: entries[index].temporaryPassword }));
 }

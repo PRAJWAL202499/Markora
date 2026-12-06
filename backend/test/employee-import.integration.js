@@ -162,3 +162,30 @@ test('a database failure partway through import rolls back employees, request re
   assert.equal((await confirm(admin, id, requestId)).status, 200);
   assert.equal((await request('/employees', admin)).data.total, 3);
 });
+
+test('a busy confirmation leaves the other preview retryable alongside manual employee creation', async (t) => {
+  const { request, admin, selected, upload, confirm } = await importFixture(t);
+  const names = 'Full Name\r\n' + 'Shared Name\r\n'.repeat(6);
+  const first = await upload(admin, names, 'first.csv');
+  const second = await upload(admin, names, 'second.csv');
+  const previews = [first.data.previewId, second.data.previewId];
+  const requestIds = [randomUUID(), randomUUID()];
+  const results = await Promise.all(previews.map((id, index) => confirm(admin, id, requestIds[index])));
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 429]);
+  const busy = results.findIndex(({ status }) => status === 429);
+  assert.equal(results[busy].error.code, 'RATE_LIMITED');
+  assert.equal((await request('/employees', admin)).data.total, 6);
+
+  const [retry, manual] = await Promise.all([
+    confirm(admin, previews[busy], requestIds[busy]),
+    request('/employees', admin, 'POST', {
+      shiftId: selected.shiftId, fullName: 'Shared Name', requestId: randomUUID(),
+    }),
+  ]);
+  assert.equal(retry.status, 200);
+  assert.equal(manual.status, 201);
+  const { data } = await request('/employees', admin);
+  assert.equal(data.total, 13);
+  assert.equal(new Set(data.items.map(({ username }) => username)).size, 13);
+  assert.equal(new Set(data.items.map(({ employeeCode }) => employeeCode)).size, 13);
+});

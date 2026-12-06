@@ -1,7 +1,8 @@
+import { availableParallelism } from 'node:os';
 import { parse } from 'csv-parse/sync';
 import { transaction } from './db.js';
 import {
-  createEmployees, creationTarget, employeeName, passwordForEmployee, payloadDigest,
+  checkRequestUnused, createEmployees, creationTarget, employeeName, passwordForEmployee, payloadDigest,
   recordOutcome, requestIdentifier, reserveRequest,
 } from './employee-creation.js';
 import { createWorkbook, workbookRows, xlsxType } from './employee-xlsx.js';
@@ -13,6 +14,8 @@ const multipartLimit = maxBytes + 8192;
 const importOperation = 'EMPLOYEE_IMPORT';
 const header = 'Full Name';
 const credentialHeaders = ['Employee ID', header, 'Username', 'Temporary Password'];
+const workerCount = Number.parseInt(process.env.UV_THREADPOOL_SIZE, 10) || 4;
+const hashWidth = Math.max(1, Math.min(3, workerCount - 1, availableParallelism() - 1));
 
 async function uploadFields(req) {
   if (!req.is('multipart/form-data')) invalid('Use multipart/form-data for employee uploads.');
@@ -138,6 +141,7 @@ function download(res, filename, type, contents) {
 }
 
 export function employeeImportRoutes(router, pool) {
+  let confirmingPreview = null;
   router.get('/import-template', async (req, res) => {
     const format = req.query.format ?? 'xlsx';
     if (format === 'csv') return download(res, 'Employee_Import.csv', 'text/csv; charset=utf-8', header + '\r\n');
@@ -180,26 +184,42 @@ export function employeeImportRoutes(router, pool) {
     const scope = actorScope(req);
     const preview = await storedPreview(pool, actor, id);
     await creationTarget(pool, scope, preview.outletId, preview.shiftId);
+    await checkRequestUnused(pool, actor, importOperation, requestId, [id]);
 
-    // Hash before starting the transaction so a large batch holds no database locks during hashing.
-    const entries = [];
-    for (const fullName of preview.names) entries.push({ fullName, ...(await passwordForEmployee()) });
-    const workbook = await transaction(pool, async (db) => {
-      const { outletId, shiftId, fingerprint } = await storedPreview(db, actor, id, true);
-      await reserveRequest(db, actor, importOperation, requestId, [id]);
-      const target = await creationTarget(db, scope, outletId, shiftId);
-      const created = await createEmployees(db, target, entries);
-      const rows = created.map(({ employee, temporaryPassword }) => [
-        employee.employeeCode, employee.fullName, employee.username, temporaryPassword,
-      ]);
-      const file = await createWorkbook([credentialHeaders, ...rows]);
-      await db.query(
-        'UPDATE markora.bulk_previews SET consumed_at = clock_timestamp(), validated_payload = validated_payload - \'names\''
-        + ' WHERE id = $1 AND organization_id = $2 AND actor_id = $3', [id, actor.organization_id, actor.id],
-      );
-      await recordOutcome(db, actor, importOperation, requestId, { fingerprint, employeeCount: created.length });
-      return file;
-    });
-    return download(res, 'Employee_Credentials.xlsx', xlsxType, workbook);
+    if (confirmingPreview === id) conflict('This preview is already being confirmed.');
+    if (confirmingPreview) throw new ManagementError(429, 'RATE_LIMITED', 'An import is in progress. Try again shortly.');
+    confirmingPreview = id;
+    try {
+      // Keep scrypt memory bounded across confirms and avoid holding database locks during hashing.
+      const entries = [];
+      for (let offset = 0; offset < preview.names.length; offset += hashWidth) {
+        if (res.destroyed) return;
+        const group = preview.names.slice(offset, offset + hashWidth);
+        entries.push(...await Promise.all(group.map(async (fullName) => ({
+          fullName, ...(await passwordForEmployee()),
+        }))));
+      }
+      if (res.destroyed) return;
+
+      const workbook = await transaction(pool, async (db) => {
+        const { outletId, shiftId, fingerprint } = await storedPreview(db, actor, id, true);
+        await reserveRequest(db, actor, importOperation, requestId, [id]);
+        const target = await creationTarget(db, scope, outletId, shiftId);
+        const created = await createEmployees(db, target, entries);
+        const rows = created.map(({ employee, temporaryPassword }) => [
+          employee.employeeCode, employee.fullName, employee.username, temporaryPassword,
+        ]);
+        const file = await createWorkbook([credentialHeaders, ...rows]);
+        await db.query(
+          'UPDATE markora.bulk_previews SET consumed_at = clock_timestamp(), validated_payload = validated_payload - \'names\''
+          + ' WHERE id = $1 AND organization_id = $2 AND actor_id = $3', [id, actor.organization_id, actor.id],
+        );
+        await recordOutcome(db, actor, importOperation, requestId, { fingerprint, employeeCount: created.length });
+        return file;
+      });
+      return download(res, 'Employee_Credentials.xlsx', xlsxType, workbook);
+    } finally {
+      confirmingPreview = null;
+    }
   });
 }
