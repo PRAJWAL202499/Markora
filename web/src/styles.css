@@ -129,3 +129,20 @@ th { background: #e8eee3; white-space: nowrap; }
 .pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .pagination p { margin: 0; }
 .pagination button + button { margin-left: 8px; }
+
+select { font: inherit; color: var(--ink); background: #fffefa; border: 1px solid var(--rule); border-radius: 6px; padding: 9px 12px; min-height: 44px; max-width: 100%; }
+select:focus-visible { outline: 2px solid #286b4e; outline-offset: 3px; }
+input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--green); }
+.manage-nav, .actions, .manage-heading { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.manage-heading { justify-content: space-between; }
+.manage-nav { margin-bottom: 24px; }
+.manage-nav [aria-current] { background: var(--green); color: #fff; }
+.manage-tools { margin: 12px 0 20px; }
+.manage-panel { padding: 20px; margin: 16px 0 24px; border: 1px solid var(--rule); background: #fffefa; }
+.manage-panel h3 { margin: 0; }
+.manage-panel form { margin-top: 16px; }
+.form-fields, .weekday-fields { display: grid; gap: 14px; min-width: 0; border: 0; padding: 0; margin: 0; }
+.form-fields > .field { max-width: 420px; }
+.weekday-fields { display: flex; align-items: center; flex-wrap: wrap; }
+.weekday-fields legend { margin-bottom: 8px; }
+.manage-panel dd { margin: 0 0 10px; overflow-wrap: anywhere; }

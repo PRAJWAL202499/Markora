@@ -53,11 +53,13 @@ function Field({ name, label, ...props }) {
   return <div className="field"><label htmlFor={name}>{label}</label><input id={name} name={name} required {...props} /></div>;
 }
 
-export function EmployeeDirectory() {
+export function EmployeeDirectory({ outlets = [], onManage }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState({ search: '', page: 1 });
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [outlet, setOutlet] = useState('');
+  const outletNames = new Map(outlets.map(item => [item.id, item.name]));
 
   function load(next) {
     setError('');
@@ -69,6 +71,7 @@ export function EmployeeDirectory() {
     const controller = new AbortController();
     const params = new URLSearchParams({ page: query.page, pageSize: 25 });
     if (query.search) params.set('search', query.search);
+    if (query.outlet) params.set('outletId', query.outlet);
     apiRequest(`employees?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(data => { if (!controller.signal.aborted) setResult(data); })
       .catch(failure => {
@@ -80,11 +83,18 @@ export function EmployeeDirectory() {
   return (
     <section aria-labelledby="employees-title">
       <h2 id="employees-title">Employees</h2>
-      <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), page: 1 }); }}>
+      <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), outlet, page: 1 }); }}>
         <div className="field">
           <label htmlFor="employee-search">Search employees</label>
           <input id="employee-search" type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
         </div>
+        {outlets.length > 1 && <div className="field">
+          <label htmlFor="directory-outlet">Filter by outlet</label>
+          <select id="directory-outlet" value={outlet} onChange={event => setOutlet(event.target.value)}>
+            <option value="">All outlets</option>
+            {outlets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </div>}
         <button className="secondary">Search</button>
       </form>
       {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load({ ...query })}>Retry</button></div>
@@ -93,8 +103,15 @@ export function EmployeeDirectory() {
         : <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Employee directory">
             <table>
-              <thead><tr><th scope="col">Employee ID</th><th scope="col">Full name</th><th scope="col">Username</th><th scope="col">Account</th></tr></thead>
-              <tbody>{result.items.map(employee => <tr key={employee.id}><td>{employee.employeeCode}</td><td>{employee.fullName}</td><td>{employee.username}</td><td>{employee.active ? 'Active' : 'Inactive'}</td></tr>)}</tbody>
+              <thead><tr><th scope="col">Employee ID</th><th scope="col">Full name</th><th scope="col">Username</th><th scope="col">Outlet</th><th scope="col">Account</th><th scope="col">Device</th>{onManage && <th scope="col">Actions</th>}</tr></thead>
+              <tbody>{result.items.map(employee => <tr key={employee.id}><td>{employee.employeeCode}</td><td>{employee.fullName}</td><td>{employee.username}</td>
+                <td>{outletNames.get(employee.outletId) ?? '—'}</td><td>{employee.active ? 'Active' : 'Inactive'}</td><td>{employee.deviceStatus ?? '—'}</td>
+                {onManage && <td><div className="actions">
+                  <button className="secondary" onClick={() => onManage('Edit employee', employee)}>Edit</button>
+                  <button className="secondary" onClick={() => onManage(employee.active ? 'Deactivate' : 'Reactivate', employee)}>{employee.active ? 'Deactivate' : 'Reactivate'}</button>
+                  <button className="secondary" onClick={() => onManage('Reset password', employee)}>Reset password</button>
+                </div></td>}
+              </tr>)}</tbody>
             </table>
           </div>
           <div className="pagination">

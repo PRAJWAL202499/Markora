@@ -8,3 +8,10 @@
 - Backend: 7/7 unit and 34/34 integration tests passed on a disposable UTF-8 PostgreSQL cluster. Dropbox and Brevo used test doubles. See backend/PROGRESS.md for review findings.
 - Next stage: B2 employee, shift and outlet management, names-only import, credential download and device approval. B2 acceptance requires a real phone login with a newly created employee. Hosted integration and B3–B5 remain outstanding.
 - Shared contract: imported from the supplied archive. No independent client changes to shared interfaces or backend logic.
+
+## B2 management
+
+- Branch: feature/b2-management. Web: outlet and shift create/edit, employee create/edit/deactivate/reactivate and password reset, names-only CSV/XLSX preview and one-time credential download, and device approval/revocation. Uses the live API contract without server or schema changes.
+- Verified with Edge and disposable UTF-8 PostgreSQL: outlet/shift/employee creation, employee edit, import preview with a rejected row, XLSX download, device approve/revoke, narrow viewport, and employee mobile API sign-in with a forced password change. Web production build passed.
+- Hosted B1 sign-in and session restore passed through the frontend's same-origin /api/v1 rewrite. Flutter staging APK built, installed, and launched on a Motorola Edge 50 Fusion. Hosted Flutter employee sign-in awaits a staging employee created in B2.
+- Dropbox remains deferred until B5. At B5 use the staging web origin and verify that the OAuth callback returns through the session-bearing origin before enabling exports or the scheduler.

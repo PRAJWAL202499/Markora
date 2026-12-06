@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { authRequest } from './auth.js';
-import { AccountForm, EmployeeDirectory } from './Workspace.jsx';
+import { AccountForm } from './Workspace.jsx';
+import { Management } from './Management.jsx';
 import sayaBanner from './assets/saya-enterprises.png';
 import './styles.css';
 
@@ -125,7 +126,7 @@ function SessionView({ user, onLogout, onPasswordChanged }) {
         <button className="secondary" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
-      {admin ? <EmployeeDirectory /> : <p>Open the Markora Android app to access employee attendance.</p>}
+      {admin ? <Management user={user} /> : <p>Open the Markora Android app to access employee attendance.</p>}
     </main>
   );
 }

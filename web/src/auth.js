@@ -4,17 +4,25 @@ export async function authRequest(path, { body, signal } = {}) {
   return apiRequest(`auth/${path}`, { body, signal });
 }
 
-export async function apiRequest(path, { body, signal = AbortSignal.timeout(15000) } = {}) {
+export async function apiRequest(path, {
+  body, method = body === undefined ? 'GET' : 'POST', file = false,
+  signal = AbortSignal.timeout(15000),
+} = {}) {
+  const jsonBody = body !== undefined && !(body instanceof FormData);
   const response = await fetch(`${baseUrl}/${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
+    method,
     credentials: 'include',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: jsonBody ? { 'Content-Type': 'application/json' } : undefined,
+    body: jsonBody ? JSON.stringify(body) : body,
     signal,
   });
+  if (file && response.ok && response.headers.get('Content-Type')
+    ?.startsWith('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
+    return response.blob();
+  }
   const payload = await response.json().catch(() => null);
 
-  if (!response.ok || payload?.data == null) {
+  if (!response.ok || file || payload?.data == null) {
     const error = new Error(payload?.error?.message || 'The sign-in service is unavailable. Try again.');
     error.status = response.status;
     error.code = payload?.error?.code;
