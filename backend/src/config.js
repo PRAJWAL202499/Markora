@@ -13,5 +13,8 @@ export function readConfig(env = process.env) {
     throw new Error('WEB_ORIGIN must be a single HTTP(S) origin, using HTTPS in production.');
   }
 
-  return { port: Number(portValue), webOrigin };
+  const hops = env.TRUST_PROXY_HOPS ?? '0';
+  if (!/^\d$/.test(hops)) throw new Error('TRUST_PROXY_HOPS must be an integer from 0 to 9.');
+
+  return { port: Number(portValue), webOrigin, trustProxyHops: Number(hops) };
 }

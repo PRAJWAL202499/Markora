@@ -4,13 +4,27 @@ import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 import { createPool } from '../src/db.js';
+import { verificationSender } from '../src/verification.js';
 
 test('reads environment defaults and rejects invalid or insecure production values', () => {
-  assert.deepEqual(readConfig({}), { port: 3000, webOrigin: 'http://localhost:5173' });
+  assert.deepEqual(readConfig({}), { port: 3000, webOrigin: 'http://localhost:5173', trustProxyHops: 0 });
   assert.throws(() => readConfig({ PORT: '3000abc' }), /PORT/);
   assert.throws(() => readConfig({ WEB_ORIGIN: 'https://example.test/wrong' }), /WEB_ORIGIN/);
   assert.throws(() => readConfig({ NODE_ENV: 'production' }), /HTTPS/);
   assert.throws(() => createPool('postgresql://somewhere/db?sslmode=disable'), /DATABASE_URL/);
+});
+
+test('requires complete production email configuration and binds links to the trusted web origin', async () => {
+  const origin = 'https://example.test';
+  assert.throws(() => verificationSender({ NODE_ENV: 'production' }, origin), /BREVO_API_KEY/);
+  assert.throws(() => verificationSender({
+    BREVO_API_KEY: 'fixture-key', BREVO_SENDER_EMAIL: 'sender@example.test',
+    EMAIL_VERIFICATION_URL: 'https://different.example.test/verify-email',
+  }, origin), /WEB_ORIGIN/);
+  let calledBrevo = false;
+  const localSender = verificationSender({}, 'http://localhost:5173', () => { calledBrevo = true; });
+  assert.equal(await localSender('owner@example.test', 'placeholder'), false);
+  assert.equal(calledBrevo, false);
 });
 
 test('returns JSON errors and allows only the configured web origin', async (t) => {

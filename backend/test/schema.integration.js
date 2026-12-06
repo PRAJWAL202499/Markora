@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { transaction } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
 import { testPool } from './test-database.js';
 
@@ -11,6 +12,21 @@ test('foundation migrations serialize and can be rerun', async (t) => {
   assert.deepEqual(await migrate(pool), []);
   const { rows } = await pool.query('SELECT filename FROM markora.schema_migrations ORDER BY filename');
   assert.ok(rows.some(({ filename }) => filename === '001_foundation.sql'));
+});
+
+test('failed onboarding writes roll back the tenant record', async (t) => {
+  const pool = testPool();
+  t.after(() => pool.end());
+  await migrate(pool);
+  const code = randomUUID();
+  await assert.rejects(transaction(pool, async (db) => {
+    const { rows: [{ id }] } = await db.query(`INSERT INTO markora.organizations (code, name)
+      VALUES ($1, 'Rollback test') RETURNING id`, [code]);
+    await db.query(`INSERT INTO markora.organization_settings (organization_id, late_allowance_minutes)
+      VALUES ($1, -1)`, [id]);
+  }), { code: '23514' });
+  const { rowCount } = await pool.query('SELECT id FROM markora.organizations WHERE code = $1', [code]);
+  assert.equal(rowCount, 0);
 });
 
 test('database protects tenant links, outlet links, usernames and schedule history', async (t) => {

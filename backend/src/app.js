@@ -1,12 +1,11 @@
 import express from 'express';
+import { authRouter } from './auth.js';
+import { apiError } from './http.js';
 
-export function apiError(res, status, code, message, fields = {}) {
-  return res.status(status).json({ error: { code, message, fields } });
-}
-
-export function createApp({ webOrigin } = {}) {
+export function createApp({ webOrigin, trustProxyHops = 0, pool, sendVerification } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxyHops);
 
   app.use('/api/v1', (req, res, next) => {
     const origin = req.get('Origin');
@@ -26,6 +25,7 @@ export function createApp({ webOrigin } = {}) {
     next();
   });
   app.use(express.json({ limit: '16kb' }));
+  if (pool) app.use('/api/v1/auth', authRouter({ pool, webOrigin, sendVerification }));
 
   app.use((_req, res) => apiError(res, 404, 'NOT_FOUND', 'Route not found.'));
   app.use((error, _req, res, next) => {
