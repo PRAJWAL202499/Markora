@@ -1,0 +1,108 @@
+# Shared REST API contract — proposed v1 for joint approval
+Base `/api/v1`; JSON except file upload/download. All IDs are opaque strings (UUID internally); employeeCode is human-readable. UTC ISO timestamps, local workDate YYYY-MM-DD, schedule HH:mm (24h). JSON camelCase. Success `{ "data": ... }`; errors `{ "error": { "code": "INVALID_INPUT", "message": "...", "fields": {} } }`. HTTP 400 validation, 401 unauthenticated, 403 forbidden, 404 missing/out-of-scope resource, 409 conflict/state, 429 rate limit. List responses data `{items:[],page:1,pageSize:25,total:0}`; pageSize max 100. All routes below inherit base. No public direct database access. This is an initial contract, not an implemented API; proposed details must be accepted together before work.
+
+## Authentication
+Web HTTP-only secure cookie, CSRF protection on writes; mobile Bearer token stored securely. Proposed organization code + username + password (case-insensitive code/username, password case-sensitive). Derive tenant and role from session. Roles SUPER_ADMIN, OUTLET_ADMIN, EMPLOYEE; kiosk separate restricted session. All routes enforce scope even if supplied IDs are valid elsewhere. Disable/revoke sessions on password reset/deactivation. First-login password change blocks other operations until complete. Use standard salted hashing, rate limits and expiring sessions.
+
+| Method/path | Input | Success data |
+|---|---|---|
+| POST /auth/register | organizationName, username, password, email, lateAllowanceMinutes | organizationCode, userId; create tenant + super admin atomically; send verification |
+| POST /auth/login | organizationCode, username, password, client: web/mobile | user, mustChangePassword; mobile accessToken, expiresAt; web cookie |
+| GET /auth/me | — | user |
+| POST /auth/logout | — | ok:true |
+| POST /auth/change-password | currentPassword,newPassword | ok:true; revoke old sessions, sign in again |
+| POST /auth/forgot-password | organizationCode,email | ok:true generic response; super admin only |
+| POST /auth/reset-password | token,newPassword | ok:true |
+| POST /auth/verify-email | token | ok:true |
+| POST /auth/resend-verification | — | ok:true (super admin, rate limited) |
+
+Example user: `{ "id":"u1","organizationCode":"farm01","role":"OUTLET_ADMIN","outletId":"o1","username":"admin1","mustChangePassword":false }`. Super admin outletId null. Verify recovery email with hashed expiring one-use token; reset token 15 minutes. Never expose whether email exists. Brevo API server-side.
+
+## Organization administration
+Super admin only writes outlets, calendar, settings and outlet admin accounts. Outlet admin can view own outlet and calendar. Proposed exact field names:
+| Method/path | Input | Success data |
+|---|---|---|
+| GET /settings | — | qrIntervalSeconds,lateAllowanceMinutes,weeklyExportDay,weeklyExportTime |
+| PATCH /settings | subset of settings | updated settings |
+| GET /outlets | page,pageSize,search | list outlet objects |
+| POST /outlets | name,openingTime,closingTime,workingDays (ISO weekday numbers),timezone | outlet |
+| PATCH /outlets/:id | editable outlet fields, effectiveFrom | outlet |
+| GET /outlets/:id/holidays | from,to | array holidays |
+| POST /outlets/:id/holidays | workDate,name | holiday |
+| DELETE /outlets/:id/holidays/:holidayId | — | ok:true; no silent historical reclassification |
+| GET /outlet-admins | outletId,page,pageSize | list admins |
+| POST /outlet-admins | fullName,username,outletId | admin,temporaryPassword (one-time) |
+| PATCH /outlet-admins/:id | active | admin |
+| POST /outlet-admins/:id/reset-password | — | temporaryPassword (one-time) |
+
+Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. Settings QR 5–30 integer seconds, default 30; lateAllowanceMinutes nonnegative and explicitly set at onboarding; proposed validation: deadline cannot exceed employee scheduled end (cap at end or reject conflicting config; agree before coding). Weekly day ISO 1–7/time local. Initial export schedule explicitly chosen before enabling. Keep historical calendar versions.
+
+## Shifts and employees
+Both admins scoped. No jobRole. No transfers. Shift assignment/override effective dates preserve history. Generated employee code e.g. EMP001; transaction-safe tenant counter; username lowercase normalized name, numeric suffix on conflict, database unique tenant+username. Proposed normalization: lowercase, ASCII transliteration if available, remove whitespace/punctuation, fallback employee code if empty; preserve actual full name.
+| Method/path | Input | Success data |
+|---|---|---|
+| GET /shifts | outletId,page,pageSize | list shifts |
+| POST /shifts | outletId,name,startTime,endTime | shift |
+| PATCH /shifts/:id | name,startTime,endTime,effectiveFrom | shift |
+| GET /employees | outletId,shiftId,active,search,page,pageSize | list employees |
+| POST /employees | fullName,outletId,shiftId,requestId | employee,temporaryPassword (once) |
+| PATCH /employees/:id | fullName,shiftId,startTimeOverride,endTimeOverride,effectiveFrom | employee |
+| POST /employees/:id/deactivate | reason | employee |
+| POST /employees/:id/reactivate | — | employee |
+| POST /employees/:id/reset-password | — | temporaryPassword (once) |
+| GET /employees/import-template | format=xlsx/csv | file, single Full Name header |
+| POST /employees/import/preview | multipart file,outletId,shiftId | previewId,rows:[{rowNumber,fullName,valid,warning,error}],validCount,invalidCount |
+| POST /employees/import/confirm | previewId,requestId | XLSX binary credentials (one-time) |
+
+Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview is short-lived and bound to admin/tenant; confirm valid rows only after explicit preview acknowledgement, atomic valid batch. Duplicate names allowed; detect repeated batch with requestId, do not return passwords again on retry; return conflict with instructions to reset if lost. XLSX columns Employee ID, Full Name, Username, Temporary Password; no stored plaintext. Use safe spreadsheet cell encoding and no formula execution. Proposed import limit 500 rows, 2 MB. Employee sample `{id:"e1",employeeCode:"EMP001",fullName:"Prajwal",username:"prajwal",outletId:"o1",shiftId:"s1",active:true,deviceStatus:"PENDING"}`; shift `{id:"s1",outletId:"o1",name:"Morning",startTime:"08:00",endTime:"17:00"}`.
+
+## Devices and kiosk
+| Method/path | Input | Success data |
+|---|---|---|
+| POST /devices/enroll | publicKey,deviceLabel | deviceId,status:PENDING |
+| GET /devices/me | — | deviceId,status |
+| GET /devices | outletId,status,page,pageSize | list devices |
+| POST /devices/:id/approve | — | device; revoke old approved key atomically |
+| POST /devices/:id/revoke | reason | device |
+| POST /kiosks | outletId,name | kioskId,pairingCode,expiresAt (super admin) |
+| GET /kiosks | outletId | array kiosks (super admin) |
+| POST /kiosks/:id/revoke | — | ok:true (super admin) |
+| POST /kiosks/pair | pairingCode | restricted kiosk session cookie,outletName |
+| GET /kiosks/qr | kiosk cookie | qrToken,expiresAt,serverTime,refreshIntervalSeconds,outletName |
+
+Proposed device scheme: P-256 ECDSA SHA-256, public key SPKI PEM, signature base64 DER, private key OS secure storage (never upload). Sign UTF-8 canonical string `v1\n<deviceId>\n<requestId>\n<action>\n<qrToken>\n<issuedAt>` (actual LF, no terminal LF). issuedAt UTC ISO string; validate ±60s server time, QR expiry at receipt, approved key, employee session and unique requestId. Idempotency compares payload digest; replay identical returns previous result without extra punch; modified reuse rejected. Both agents must use same encoding/test vector; verify real phone before freezing cryptographic implementation. QR signed server token with outlet/org/kiosk/expiry and random nonce, short-lived, no secret in payload. Pairing code random, hashed, 5-min expiry proposed, rate limited, single use. Kiosk polling adopts settings; hide expired QR.
+
+## Attendance and reviews
+Employee only punches. Admins may read/correct scoped data. Status enum `NOT_STARTED, CHECKED_IN, PRESENT, HALF_DAY, ABSENT, INCOMPLETE, EARLY_OUT_PENDING, HOLIDAY, HOLIDAY_WORK_PENDING, HOLIDAY_WORKED`. `late` boolean separate from status. credit null for unresolved, 1 present/holiday worked, .5 half, 0 absent/off (off not absent). Work date is shift start date. Proposed early-IN window begins at outlet opening or one hour before shift start for overnight if needed; jointly settle precise boundaries. OUT accepted for active IN, early OUT flagged, normal OUT final present; after shift end missing OUT becomes incomplete and blocks next IN; proposed allow late OUT only until next scheduled work window begins, otherwise admin resolves. Do not auto-invent OUT. Holiday punches pending approval. Status transitions evaluated server-side on reads/writes and scheduled sweep; exact deadline inclusive. Missing checkout takes priority over late cutoff in error message. Store actual UTC server timestamp.
+| Method/path | Input | Success data |
+|---|---|---|
+| GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,blockedReason,late |
+| POST /attendance/punch | action IN/OUT,qrToken,deviceId,requestId,issuedAt,signature | attendance record |
+| GET /attendance/me/history | from,to,page,pageSize | list records |
+| GET /attendance | outletId,employeeId,from,to,status,page,pageSize | list records |
+| PATCH /attendance/:employeeId/:workDate | status,checkIn,checkOut,reason,requestId | attendance record |
+| GET /reviews | outletId,type,status,page,pageSize | list reviews |
+| POST /reviews/:id/resolve | status,checkIn,checkOut,reason,requestId | attendance record |
+| GET /attendance/audit | employeeId,from,to,page,pageSize | list audit entries |
+| POST /attendance/bulk/preview | workDate,outletId,employeeIds OR selectAll:true (explicit outlet/shift filter),status,optional checkIn/checkOut,reason | previewId,eligibleCount,conflicts,items |
+| POST /attendance/bulk/confirm | previewId,requestId | updatedCount,failed:[{employeeId,code,message}] |
+
+No attendance upload endpoints. Single dashboard bulk tool, including holiday worked. Only eligible employees on date; select all means all matching filter, not current page. Explicit confirmation, reason, one audit per change. Preserve existing actual timestamps unless admin explicitly corrects them; missing values remain null, never fake scans. Holiday worked only on nonworking day; unselected remain holiday. Admin may assign PRESENT/HALF_DAY/ABSENT or HOLIDAY_WORKED as applicable, even if actual timestamps unavailable (audited manual decision). Correction resolves corresponding review and updates reports. Missing-OUT resolution unblocks next IN; no employee bypass. Error codes: QR_EXPIRED, QR_INVALID, WRONG_OUTLET, DEVICE_NOT_APPROVED, INVALID_SIGNATURE, DUPLICATE_PUNCH, OUT_WITHOUT_IN, CHECKIN_DEADLINE_PASSED, PREVIOUS_CHECKOUT_UNRESOLVED, ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED, REQUEST_ID_CONFLICT.
+Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","checkIn":"2026-12-06T02:30:00Z","checkOut":null,"status":"CHECKED_IN","late":false,"credit":null }`. Example today `{ "workDate":"2026-12-06","status":"NOT_STARTED","checkIn":null,"checkOut":null,"scheduledStart":"2026-12-06T02:30:00Z","scheduledEnd":"2026-12-06T11:30:00Z","checkInDeadline":"2026-12-06T04:30:00Z","allowedActions":["IN"],"blockedReason":null,"late":false }` (2h illustrative, not default).
+
+## Reports, notifications, Dropbox
+| Method/path | Input | Success data |
+|---|---|---|
+| GET /reports/monthly | month YYYY-MM,throughDate optional,outletId,employeeId,page,pageSize | list monthly rows |
+| GET /reports/monthly/download | same filters except pagination,format csv/xlsx | file |
+| GET /reports/daily/download | from,to,outletId,employeeId,format csv/xlsx | file |
+| GET /notifications | unread,page,pageSize | items,unreadCount,page,pageSize,total |
+| POST /notifications/:id/read | — | ok:true |
+| GET /dropbox/status | — | connected,lastSuccess,lastError,nextRun |
+| POST /dropbox/connect | — | authorizationUrl (super admin) |
+| GET /dropbox/callback | code,state | redirect to settings, validate OAuth state |
+| POST /dropbox/disconnect | — | ok:true (super admin) |
+| GET /exports | type,status,page,pageSize | list jobs |
+| POST /exports/:id/retry | — | job (super admin) |
+
+Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:"o1",scheduledDays:5,fullDays:3,halfDays:1,absentDays:1,offDays:1,holidayWorkedDays:0,pendingDays:0,totalCredit:3.5}`. Count through selected date (default today for current month, month end for past); no future absences. Report credit = full + .5*half + holidayWorked. Pending separate. Audit corrections recalculate. Notifications type MISSING_OUT, EARLY_OUT, DEVICE_APPROVAL, EXPORT_FAILURE; read independent of resolution; link to relevant scoped record. Dropbox OAuth per tenant, encrypted refresh token, no credentials exported. Weekly CSV daily detail; monthly CSV summary. Stable paths, retry safely and refresh corrected periods. Proposed scheduled execution via authenticated external trigger to wake Render, persisted due jobs, idempotent processing; provider/month-end timing require approval. Never rely on browser or sleeping process timer. No automatic purge until archive retrieval and correction verified.

@@ -1,0 +1,2 @@
+# Developer B — Flutter agent
+Follow root AGENTS.md and web/AGENTS.md. Own mobile/ only; update web/PROGRESS.md. Android-first: login, forced password change, secure token/key storage, device enrollment/approval, explicit IN/OUT scanner, result, blocked message and personal history. Follow shared API and device-signing contract. No direct Supabase access, offline queue, fake timestamps or fake scan success. Use minimal well-maintained packages. Test on a real Android phone. Do not change backend contracts independently.

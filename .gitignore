@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.dart_tool/
+build/
+*.log
+Employee_Credentials*.xlsx
