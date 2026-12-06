@@ -28,3 +28,10 @@
 - Verified: production web build; real API browser registration, cookie pairing, QR rendering/refresh and revocation against disposable PostgreSQL; B2 browser regressions passed; shared A3 signing vector, Flutter analyze and widget test passed.
 - Required for staging: keep the /api/v1/* rewrite first and add a /kiosk → /index.html rewrite to the frontend Static Site. Real Android IN/OUT and wrong-outlet rejection remain the B3 acceptance gate.
 - No independent changes to the shared contract, database, or server. Dropbox remains due in B5.
+
+### B3 acceptance
+
+- Deployed feature/b3-attendance to the Render staging frontend, retaining the same-origin API rewrite and adding /kiosk → /index.html.
+- The staging test employee signed in on the Motorola, enrolled the phone using Android Keystore, and scanned the paired B2 Test Outlet display. Verified actual IN at 20:42 and OUT at 20:46 IST on 6 December 2026. The app displayed Holiday work pending.
+- Wrong-outlet rejection passed in the real backend integration test against disposable PostgreSQL. The physical phone was used for successful IN and OUT.
+- Next: B4 review queue, attendance corrections, bulk marking, reports and notifications. The existing holiday-work record is available for staging review testing. Dropbox remains deferred to B5.
