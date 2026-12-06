@@ -1,6 +1,6 @@
 # Backend progress
 
-Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the configured Supabase database.
+Branch `prajwal`. A1–A3 backend implementation complete. Migrations 001–008 are applied to the configured Supabase database. Real-phone and client-app verification is pending.
 
 ## A3 stage 1 — effective schedules
 
@@ -58,6 +58,13 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - Files: migration 008, `src/attendance*.js`, route wiring, small scope/key helpers, attendance integration tests, and backend README.
 - `npm.cmd test` passed 7/7. `npm.cmd run test:integration` passed 24/24 on disposable PostgreSQL, including tampered and expired QR, cross-tenant and wrong-outlet scans, replay and rollback, overlapping and overnight work dates, holidays, missing checkout, and A1/A2 regressions.
 - Next: apply migrations 006–008 to hosted Supabase and verify schema/TLS and anonymous route guards without writing test data. Real-phone and client integration are pending.
+
+## A3 stage 10 — hosted migration and handoff
+
+- Applied `006_employee_devices.sql`, `007_kiosks.sql` and `008_attendance.sql` using the existing migrator and certificate-verified TLS to the configured Supabase pooler. A read-only transaction verified migration history, four new tables, the existing receipts table and three uniqueness indexes.
+- A local Express instance connected to Supabase returned 401 for eight anonymous GETs and a punch, and 403 for pairing without a trusted origin. The hosted smoke created no application records.
+- Headless Chrome paired against the real Express routes backed by disposable PostgreSQL and fetched a QR over the Secure, HttpOnly localhost cookie. Final local suites passed 7/7 unit and HTTP tests and 24/24 PostgreSQL integration tests.
+- Client handoff: [API contract](../docs/API_CONTRACT.md) and [signing vector](../docs/A3_SIGNING_VECTOR.json). Configure `ATTENDANCE_QR_SECRET` in the API environment before live QR issuance. Client-app and real-phone verification remain pending. Admin review resolution, audit and reports are A4.
 
 ## A1/A2 handoff
 
