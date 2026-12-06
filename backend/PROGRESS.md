@@ -1,6 +1,11 @@
 # Backend progress
 
-Branch `prajwal`. A1–A4 are complete. Hosted Supabase is at migration 010. A5 recovery and deployment preparation are complete locally. Dropbox exports and scheduling await client-owner approval.
+Branch `prajwal`. A1–A4 are complete. Hosted Supabase is at migration 010. A5 recovery and deployment preparation are complete locally.
+
+## A5 stage 4 — joint approval and contract
+
+- Both owners approved Dropbox connections, export jobs, weekly settings, the HTTPS trigger and monthly timing. Synchronized the weekly settings fields, export history and retry responses, and server-provided `nextRun` before implementation.
+- Files: `docs/{API_CONTRACT,A5_TECHNICAL_PROPOSAL,CONTEXT,DATABASE}.md` and this log. `git diff --check` passed. Next: Dropbox OAuth and export storage. No runtime or live database change.
 
 ## A5 stage 3 — deployment preparation and export handoff
 

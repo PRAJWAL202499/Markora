@@ -23,7 +23,7 @@ Super admin only writes outlets, calendar, settings and outlet admin accounts. O
 | Method/path | Input | Success data |
 |---|---|---|
 | GET /settings | — | qrIntervalSeconds,lateAllowanceMinutes,weeklyExportDay,weeklyExportTime |
-| PATCH /settings | subset of settings | updated settings |
+| PATCH /settings | subset of qrIntervalSeconds,lateAllowanceMinutes,weeklyExportDay,weeklyExportTime | updated settings |
 | GET /outlets | page,pageSize,search | list outlet objects |
 | POST /outlets | name,openingTime,closingTime,workingDays (ISO weekday numbers),timezone | outlet |
 | PATCH /outlets/:id | editable outlet fields, effectiveFrom | outlet |
@@ -35,7 +35,7 @@ Super admin only writes outlets, calendar, settings and outlet admin accounts. O
 | PATCH /outlet-admins/:id | active | admin |
 | POST /outlet-admins/:id/reset-password | — | temporaryPassword (one-time) |
 
-Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. The QR interval is an integer from 5 through 30 seconds and defaults to 30. The super admin sets a nonnegative `lateAllowanceMinutes` at onboarding. The inclusive check-in deadline is the earlier of scheduled start plus that allowance and scheduled end. The export weekday uses ISO 1–7 and the time is local. Choose the initial export schedule before enabling it. Keep historical calendar versions.
+Example outlet `{id:"o1",name:"Outlet 01",openingTime:"08:00",closingTime:"18:00",workingDays:[1,2,3,4,5,6],timezone:"Asia/Kolkata"}`. The QR interval is an integer from 5 through 30 seconds and defaults to 30. The super admin sets a nonnegative `lateAllowanceMinutes` at onboarding. The inclusive check-in deadline is the earlier of scheduled start plus that allowance and scheduled end. `weeklyExportDay` is an ISO weekday integer from 1 (Monday) through 7 (Sunday). `weeklyExportTime` is a 24-hour `HH:mm` time in Asia/Kolkata. Both are null before setup. Send both values on the first save. Later patches can change either and preserve omitted fields. Keep historical calendar versions.
 
 ## Shifts and employees
 Both admins scoped. No jobRole. No transfers. Shift assignment/override effective dates preserve history. Generated employee code e.g. EMP001; transaction-safe tenant counter; username lowercase normalized name, numeric suffix on conflict, database unique tenant+username. Proposed normalization: lowercase, ASCII transliteration if available, remove whitespace/punctuation, fallback employee code if empty; preserve actual full name.
@@ -122,11 +122,34 @@ Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","check
 | GET /reports/daily/download | from,to,outletId,employeeId,format csv/xlsx | file |
 | GET /notifications | unread,page,pageSize | items,unreadCount,page,pageSize,total |
 | POST /notifications/:id/read | — | ok:true |
-| GET /dropbox/status | — | connected,lastSuccess,lastError,nextRun |
-| POST /dropbox/connect | — | authorizationUrl (super admin) |
-| GET /dropbox/callback | code,state | redirect to settings, validate OAuth state |
+| GET /dropbox/status | — | connected,lastSuccess,lastError,nextRun (super admin) |
+| POST /dropbox/connect | — | authorizationUrl (super-admin web session) |
+| GET /dropbox/callback | code,state, or provider error with state | redirect to settings, validate OAuth state and originating web session |
 | POST /dropbox/disconnect | — | ok:true (super admin) |
-| GET /exports | type,status,page,pageSize | list jobs |
-| POST /exports/:id/retry | — | job (super admin) |
+| GET /exports | type,status,page,pageSize | items,page,pageSize,total (super admin) |
+| POST /exports/:id/retry | — | updated export job in data (super admin) |
 
-Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:"o1",scheduledDays:5,fullDays:3,halfDays:1,absentDays:1,offDays:1,holidayWorkedDays:0,pendingDays:0,totalCredit:3.5}`. Count through selected date (default today for current month, month end for past); no future absences. Report credit = full + .5*half + holidayWorked. Pending separate. Audit corrections recalculate. Notifications type MISSING_OUT, EARLY_OUT, DEVICE_APPROVAL, EXPORT_FAILURE; read independent of resolution; link to relevant scoped record. Dropbox OAuth per tenant, encrypted refresh token, no credentials exported. Weekly CSV daily detail; monthly CSV summary. Stable paths, retry safely and refresh corrected periods. Proposed scheduled execution via authenticated external trigger to wake Render, persisted due jobs, idempotent processing; provider/month-end timing require approval. Never rely on browser or sleeping process timer. No automatic purge until archive retrieval and correction verified.
+Monthly row `{employeeId:"e1",employeeCode:"EMP001",fullName:"Prajwal",outletId:"o1",scheduledDays:5,fullDays:3,halfDays:1,absentDays:1,offDays:1,holidayWorkedDays:0,pendingDays:0,totalCredit:3.5}`. Count through the selected date, defaulting to today for the current month and month end for past months. Report credit = full + .5*half + holidayWorked. Pending days are counted separately. Audit corrections recalculate reports. Notification types include MISSING_OUT, EARLY_OUT, DEVICE_APPROVAL and EXPORT_FAILURE. The last type links to an export job via `relatedId` and is visible to the organization's super admin.
+
+`GET /dropbox/status` returns `{"data":{"connected":false,"lastSuccess":null,"lastError":null,"nextRun":null}}`. `nextRun` is the server's UTC ISO timestamp for the earliest scheduled weekly or monthly period due, or null while disconnected or when no run is scheduled. It can be in the past while the scheduler catches up. It excludes retry timing and does not guarantee delivery at that instant. `lastSuccess` is the most recent successful upload time, and `lastError` is safe text from a currently failed job. Both can be null.
+
+Export job example returned under `data.items` by `GET /exports` and directly under `data` by `POST /exports/:id/retry`:
+
+```json
+{
+  "id": "4530ded0-5b8b-4df1-8d93-778ce678965c",
+  "type": "WEEKLY",
+  "periodStart": "2026-11-29",
+  "periodEnd": "2026-12-05",
+  "status": "QUEUED",
+  "attempts": 1,
+  "revision": 1,
+  "path": "/Markora/demo-north/Weekly_Attendance/2026/2026-11-29_to_2026-12-05.csv",
+  "lastError": null,
+  "lastSuccess": null
+}
+```
+
+Dates are inclusive. `type` is `WEEKLY` or `MONTHLY`. `status` is `QUEUED`, `FAILED` or `SUCCEEDED`. These same values apply to filters. `attempts` counts claimed processing attempts and `revision` starts at 1 and increases on attendance corrections. `lastError` is nullable safe text and `lastSuccess` is a nullable UTC ISO timestamp. Retry changes a failed job to `QUEUED` and clears the error. Repeating a retry on an already queued job returns its current state. A successful job that has no pending refresh returns 409. A foreign or unknown job returns 404.
+
+The [jointly approved A5 design](A5_TECHNICAL_PROPOSAL.md) covers the authenticated scheduler, overnight coverage, catch-up, Dropbox tokens, and export refresh. Automatic attendance deletion remains disabled.

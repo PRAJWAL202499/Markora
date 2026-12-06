@@ -1,12 +1,12 @@
-# A5 Dropbox export design for joint approval
+# Jointly approved A5 Dropbox export design
 
-The backend owner approved the design direction on 6 December 2026. Client-owner approval is pending. The paths below use the existing shared API contract. The proposed response details and database fields are included so both owners can agree before implementation.
+The backend and client owners have approved the A5 design. The existing routes and exact response fields are in the [shared contract](API_CONTRACT.md#reports-notifications-dropbox).
 
 ## B5 client compatibility
 
 Use the super-admin session for all Dropbox and export screens. Use `GET /settings` and `PATCH /settings` with ISO weekday `weeklyExportDay` (1 is Monday) and `weeklyExportTime` (24-hour `HH:mm`). Times are in Asia/Kolkata. Display an unconfigured schedule when the two values are null. The first save needs both values.
 
-| Existing route | Proposed behavior |
+| Existing route | Behavior |
 |---|---|
 | `GET /dropbox/status` | Return `connected`, `lastSuccess`, `lastError` and `nextRun` in `data`. Optional timestamp and error values are nullable. `nextRun` is when the next scheduled job becomes due, in UTC. |
 | `POST /dropbox/connect` | Return `data.authorizationUrl`. Navigate to it in the browser using the signed-in web session. |
@@ -24,11 +24,11 @@ Show `EXPORT_FAILURE` in the existing super-admin notification bell. Its `relate
 - Monthly summaries become due at 00:00 Asia/Kolkata on the third day of the following month. Use the previous calendar month. Reuse the dashboard's calculations and CSV escaping for both types. Files include attendance reporting fields and exclude audit reasons, account passwords and tokens.
 - Use one stable path per tenant, report type and period. Dropbox uploads overwrite the same path with automatic renaming disabled. Record failures with safe text and notify the super admin. On individual, review or bulk corrections, queue a new revision for every covering export job in the attendance transaction. If a correction arrives during processing, the newer revision remains due. Preserve all Supabase attendance under the 35-day target.
 
-## Proposed database fields
+## Database fields
 
 Continue to use `organization_settings.weekly_export_day` and `weekly_export_time`.
 
-| Table | Proposed columns and constraints |
+| Table | Columns and constraints |
 |---|---|
 | `dropbox_connections` | `organization_id uuid` primary key and tenant FK. `account_id text`, `encrypted_refresh_token bytea`, `connected_at timestamptz`, `next_weekly_at timestamptz` and `next_monthly_at timestamptz`. Use a nullable credential for a disconnected organization while retaining scheduling position and history. |
 | `dropbox_oauth_states` | `state_hash text` primary key, `organization_id uuid`, `user_id uuid`, `session_hash text` and `expires_at timestamptz`. Tenant and user form a composite FK. Atomically consume state on callback. |
