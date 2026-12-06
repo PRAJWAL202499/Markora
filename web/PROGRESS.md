@@ -1,12 +1,10 @@
 # web progress — current snapshot
-Status: NOT STARTED; documentation scaffold only.
-Current branch: client-foundation (based on origin/prajwal at 3e69e5d)
-Completed: Reviewed the supplied A3 contract handoff and confirmed client design compatibility.
-Verified checks: A3_API_SYNC.patch passes git apply --check against this checkout. All 64 routes retained; auth, shifts/employees, and reports/notifications/Dropbox sections match the checked-in baseline. Node.js reproduced the signing vector SHA-256, verified the P-256 signature, and rejected the tampered work date.
-Ready endpoints / screens: none
-Changed files: web/PROGRESS.md only.
-Next task: B1 scaffolding and mock-backed auth and employee list once the B1-relevant A1/A2 contract is confirmed.
-Integration handoff: The supplied approved A3 contract is in the workspace docs/ directory. Flutter uses actionWorkDates and signs the selected workDate in the seven-line payload. React kiosk pairs with credentialed requests and hides expired QR codes using server expiry. Android and browser integration remain untested.
-Blockers: Await the backend owner's synchronized contract commit and canonical signing fixture in the repo. The supplied A3 snapshot carries starter A1/A2 sections.
-Contract changes: none in this checkout.
-Update after every task; keep this snapshot concise. Git preserves earlier versions.
+
+- Status: B1 web sign-in slice complete. Remaining B1 work is pending.
+- Branch: feature/b1-login, based on client-foundation.
+- Completed: React/Vite scaffold, responsive sign-in, credentialed login/session/logout requests, password visibility, loading and error states, and a signed-in session view. Application uses the configured API and ships no mock accounts or responses.
+- Run: from web/, use npm ci and npm run dev. Configure VITE_API_BASE_URL according to .env.example. The default assumes a same-origin /api/v1 proxy.
+- Verified: npm run build. Playwright/Edge at 1440×900, 820×1024 and 390×844. Browser test interception covered required inputs, password visibility, busy submit, rejected login, network failure, successful login, session restoration and logout. Reviewed screenshots at all three widths.
+- Changed: web/.env.example, index.html, package.json, package-lock.json, src/auth.js, src/main.jsx, src/styles.css, and this log.
+- Next: Confirm A1 API base URL, cookie and CSRF details and run live sign-in. Finish B1 registration, dashboard shell, employee page and Flutter scaffold. Add forced password change before granting workspace access.
+- Shared contract and backend: unchanged. The preceding commit records A3 design review and signing-vector verification. Await the backend owner's synchronized contract commit and live integration tests.
