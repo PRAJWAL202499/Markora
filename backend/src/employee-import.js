@@ -2,11 +2,14 @@ import { availableParallelism } from 'node:os';
 import { parse } from 'csv-parse/sync';
 import { transaction } from './db.js';
 import {
-  checkRequestUnused, createEmployees, creationTarget, employeeName, passwordForEmployee, payloadDigest,
+  checkRequestUnused, createEmployees, creationTarget, payloadDigest,
   recordOutcome, requestIdentifier, reserveRequest,
 } from './employee-creation.js';
 import { createWorkbook, workbookRows, xlsxType } from './employee-xlsx.js';
-import { actorScope, conflict, fields, invalid, ManagementError, missing, selectedOutlet, uuid } from './management.js';
+import {
+  actorScope, conflict, fields, invalid, ManagementError, missing, selectedOutlet, uuid, validateFullName,
+} from './management.js';
+import { generateTemporaryPassword } from './passwords.js';
 
 const maxBytes = 2 * 1024 * 1024;
 const maxRows = 500;
@@ -79,7 +82,7 @@ async function readNames(file) {
       error = 'Only the Full Name column is allowed.';
     } else {
       try {
-        fullName = employeeName(row[0]);
+        fullName = validateFullName(row[0]);
       } catch (validationError) {
         if (!(validationError instanceof ManagementError)) throw validationError;
         error = validationError.message;
@@ -196,7 +199,7 @@ export function employeeImportRoutes(router, pool) {
         if (res.destroyed) return;
         const group = preview.names.slice(offset, offset + hashWidth);
         entries.push(...await Promise.all(group.map(async (fullName) => ({
-          fullName, ...(await passwordForEmployee()),
+          fullName, ...(await generateTemporaryPassword()),
         }))));
       }
       if (res.destroyed) return;

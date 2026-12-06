@@ -1,13 +1,6 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { getOutlet, invalid, label, localDate, missing, conflict } from './management.js';
-import { hashPassword } from './passwords.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { getOutlet, invalid, localDate, missing, conflict } from './management.js';
 import { getShift, shiftTimesAt } from './shifts.js';
-
-export function employeeName(value) {
-  const name = label(value, 'fullName');
-  if (!/\p{L}/u.test(name) || /[\ufffe\uffff]/u.test(name)) invalid('fullName must contain valid name text.');
-  return name;
-}
 
 export function requestIdentifier(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(value)) {
@@ -60,11 +53,6 @@ export async function creationTarget(db, scope, outletId, shiftId) {
   const times = await shiftTimesAt(db, outlet.organization_id, shiftId, today);
   if (times.startTime === null) conflict('The selected shift does not have a current schedule.');
   return { outlet, shift, today };
-}
-
-export async function passwordForEmployee() {
-  const temporaryPassword = randomBytes(18).toString('base64url');
-  return { temporaryPassword, passwordHash: await hashPassword(temporaryPassword) };
 }
 
 function usernameBase(fullName, employeeCode) {
