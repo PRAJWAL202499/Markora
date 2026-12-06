@@ -2,6 +2,11 @@
 
 Branch `prajwal`. A1–A4 backend implementation is complete. Supabase has migrations 001–010.
 
+## A5 stage 1 — bulk attendance contract
+
+- Updated `docs/API_CONTRACT.md` to match the A4 preview parameters, including optional shift filtering. Bulk marking preserves punch timestamps. Timestamp corrections use the individual attendance or review route.
+- `git diff --check` passed. Next: recovery and export stages. No schema change.
+
 ## A4 stage 4 — hosted migration and smoke verification
 
 - After local regressions passed, `npm.cmd run db:migrate` applied `009_attendance_audit.sql` and `010_notifications.sql` to configured Supabase over certificate-verified TLS.
