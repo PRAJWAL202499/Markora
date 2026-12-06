@@ -33,6 +33,13 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - `npm.cmd test` passed 6/6 and `npm.cmd run test:integration` passed 17/17 on disposable local PostgreSQL 18, including A2 import regressions.
 - Backend owner approved the proposal with clarifications. Next: publish the signing vector and localhost cookie instructions for client-owner confirmation.
 
+## A3 stage 6 — client signing and cookie handoff
+
+- Specified exact signed bytes, P-256 SPKI and DER/Base64 encodings, the signed work date, and a shared public verification vector. Documented same-site localhost development and unchanged production cookie attributes.
+- Files: `docs/A3_TECHNICAL_PROPOSAL.md`, `docs/API_CONTRACT.md`, `docs/A3_SIGNING_VECTOR.json`, `test/a3-signing-vector.test.js` and this log.
+- `node --test backend/test/a3-signing-vector.test.js` passed 1/1 and `npm.cmd test` passed 7/7. A JDK 22 `SHA256withECDSA` check passed for the same vector and rejected the changed work date. Headless Chrome returned the Secure, HttpOnly cookie on a credentialed request between two localhost ports using synthetic endpoints. Android Keystore and real kiosk acceptance remain pending. The stage 5 PostgreSQL run remains the latest database test.
+- Next and blocker: client-owner confirmation of the API and signing format. The contract and vector were provided for review in chat. Dependent routes, migrations and their acceptance tests remain pending.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.

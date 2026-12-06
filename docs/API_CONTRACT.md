@@ -58,7 +58,9 @@ Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview
 
 ## Devices and kiosk
 
-See the [A3 technical proposal](A3_TECHNICAL_PROPOSAL.md) for endpoint details, the signing and replay protocol, and the kiosk QR format. Joint approval is pending.
+See the [A3 technical proposal](A3_TECHNICAL_PROPOSAL.md) for endpoint details, the signing and replay protocol, and the kiosk QR format. The backend owner approved the proposal with clarifications. Client-owner confirmation is pending.
+
+Use the exact [device signing format](A3_TECHNICAL_PROPOSAL.md#mobile-signing-and-retries) and [verification vector](A3_SIGNING_VECTOR.json). For kiosk browser development use the same `localhost` hostname for web and API, with credentialed requests. Kiosk cookies retain their production security attributes. [Localhost and production cookie settings](A3_TECHNICAL_PROPOSAL.md#localhost-and-production-cookies)
 
 | Method/path | Input | Success data |
 |---|---|---|
