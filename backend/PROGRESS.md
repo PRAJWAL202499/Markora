@@ -20,6 +20,12 @@ Branch `prajwal`. A1 and A2 complete. A2 migrations 003–005 are applied to the
 - `npm.cmd test` passed 6/6, including exact millisecond boundary tests. `npm.cmd run test:integration` passed 17/17 on disposable local PostgreSQL 18, including A2 import regressions.
 - Next: present the API, schema, signing, replay, QR, work-date selection and persistence proposal for joint approval before implementing live A3 routes.
 
+## A3 stage 4 — technical proposal for joint approval
+
+- [A3 technical proposal](../docs/A3_TECHNICAL_PROPOSAL.md) specifies settings, devices, kiosks and attendance routes, database changes, P-256 device proof, receipt-based replay protection, kiosk pairing, and HS256 QR tokens. It proposes signing the server-selected work date to prevent late or duplicate OUT requests from closing another shift.
+- Files: `docs/A3_TECHNICAL_PROPOSAL.md`, `docs/API_CONTRACT.md`, `docs/DATABASE.md` and this log. A Node documentation check verified all 15 endpoint entries against the shared API, cross-links and signed work-date alignment. This stage changed documentation only. The stage 3 backend results above are the latest test run.
+- Next and blocker: backend and client owners must jointly approve the proposal before migrations or routes are implemented. Device lifecycle, pairing, QR validation, atomic punches and their integration tests remain pending. Live admin correction remains A4.
+
 ## A1/A2 handoff
 
 - Ready under `/api/v1`: scoped outlet lists and owner outlet writes, owner holiday writes and scoped holiday reads, and scoped shift lists and writes. Outlet hours, working weekdays, and shift times have effective dates. Overnight shifts are supported.

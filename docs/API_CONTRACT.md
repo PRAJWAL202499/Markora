@@ -57,10 +57,13 @@ Both admins scoped. No jobRole. No transfers. Shift assignment/override effectiv
 Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview is short-lived and bound to admin/tenant; confirm valid rows only after explicit preview acknowledgement, atomic valid batch. Duplicate names allowed; detect repeated batch with requestId, do not return passwords again on retry; return conflict with instructions to reset if lost. XLSX columns Employee ID, Full Name, Username, Temporary Password; no stored plaintext. Use safe spreadsheet cell encoding and no formula execution. Proposed import limit 500 rows, 2 MB. Employee sample `{id:"e1",employeeCode:"EMP001",fullName:"Prajwal",username:"prajwal",outletId:"o1",shiftId:"s1",active:true,deviceStatus:"PENDING"}`; shift `{id:"s1",outletId:"o1",name:"Morning",startTime:"08:00",endTime:"17:00"}`.
 
 ## Devices and kiosk
+
+See the [A3 technical proposal](A3_TECHNICAL_PROPOSAL.md) for endpoint details, the signing and replay protocol, and the kiosk QR format. Joint approval is pending.
+
 | Method/path | Input | Success data |
 |---|---|---|
 | POST /devices/enroll | publicKey,deviceLabel | deviceId,status:PENDING |
-| GET /devices/me | — | deviceId,status |
+| GET /devices/me | deviceId optional | deviceId,status |
 | GET /devices | outletId,status,page,pageSize | list devices |
 | POST /devices/:id/approve | — | device; revoke old approved key atomically |
 | POST /devices/:id/revoke | reason | device |
@@ -69,8 +72,6 @@ Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview
 | POST /kiosks/:id/revoke | — | ok:true (super admin) |
 | POST /kiosks/pair | pairingCode | restricted kiosk session cookie,outletName |
 | GET /kiosks/qr | kiosk cookie | qrToken,expiresAt,serverTime,refreshIntervalSeconds,outletName |
-
-Proposed device scheme: P-256 ECDSA SHA-256, public key SPKI PEM, signature base64 DER, private key OS secure storage (never upload). Sign UTF-8 canonical string `v1\n<deviceId>\n<requestId>\n<action>\n<qrToken>\n<issuedAt>` (actual LF, no terminal LF). issuedAt UTC ISO string; validate ±60s server time, QR expiry at receipt, approved key, employee session and unique requestId. Idempotency compares payload digest; replay identical returns previous result without extra punch; modified reuse rejected. Both agents must use same encoding/test vector; verify real phone before freezing cryptographic implementation. QR signed server token with outlet/org/kiosk/expiry and random nonce, short-lived, no secret in payload. Pairing code random, hashed, 5-min expiry proposed, rate limited, single use. Kiosk polling adopts settings; hide expired QR.
 
 ## Attendance and reviews
 Employees punch for themselves. Admins may read and correct scoped data. Status enum `NOT_STARTED, CHECKED_IN, PRESENT, HALF_DAY, ABSENT, INCOMPLETE, EARLY_OUT_PENDING, HOLIDAY, HOLIDAY_WORK_PENDING, HOLIDAY_WORKED`. The `late` boolean is separate from status. Credit is null for unresolved records, 1 for present or approved holiday work, 0.5 for admin-assigned half days and 0 for absent or off days.
@@ -85,8 +86,8 @@ Employees punch for themselves. Admins may read and correct scoped data. Status 
 The API below remains proposed. When to persist derived state during requests and how to resolve work dates for overlapping windows are technical decisions for joint approval.
 | Method/path | Input | Success data |
 |---|---|---|
-| GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,blockedReason,late |
-| POST /attendance/punch | action IN/OUT,qrToken,deviceId,requestId,issuedAt,signature | attendance record |
+| GET /attendance/me/today | — | workDate,status,checkIn,checkOut,scheduledStart,scheduledEnd,checkInDeadline,allowedActions,actionWorkDates,blockedReason,late |
+| POST /attendance/punch | action IN/OUT,workDate,qrToken,deviceId,requestId,issuedAt,signature | attendance record |
 | GET /attendance/me/history | from,to,page,pageSize | list records |
 | GET /attendance | outletId,employeeId,from,to,status,page,pageSize | list records |
 | PATCH /attendance/:employeeId/:workDate | status,checkIn,checkOut,reason,requestId | attendance record |
@@ -97,7 +98,7 @@ The API below remains proposed. When to persist derived state during requests an
 | POST /attendance/bulk/confirm | previewId,requestId | updatedCount,failed:[{employeeId,code,message}] |
 
 No attendance upload endpoints. Single dashboard bulk tool, including holiday worked. Only eligible employees on date; select all means all matching filter, not current page. Explicit confirmation, reason, one audit per change. Preserve existing actual timestamps unless admin explicitly corrects them; missing values remain null, never fake scans. Holiday worked only on nonworking day; unselected remain holiday. Admin may assign PRESENT/HALF_DAY/ABSENT or HOLIDAY_WORKED as applicable, even if actual timestamps unavailable (audited manual decision). Correction resolves corresponding review and updates reports. Missing-OUT resolution unblocks next IN; no employee bypass. Error codes: QR_EXPIRED, QR_INVALID, WRONG_OUTLET, DEVICE_NOT_APPROVED, INVALID_SIGNATURE, DUPLICATE_PUNCH, OUT_WITHOUT_IN, CHECKIN_DEADLINE_PASSED, PREVIOUS_CHECKOUT_UNRESOLVED, ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED, REQUEST_ID_CONFLICT.
-Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","checkIn":"2026-12-06T02:30:00Z","checkOut":null,"status":"CHECKED_IN","late":false,"credit":null }`. Example today `{ "workDate":"2026-12-06","status":"NOT_STARTED","checkIn":null,"checkOut":null,"scheduledStart":"2026-12-06T02:30:00Z","scheduledEnd":"2026-12-06T11:30:00Z","checkInDeadline":"2026-12-06T04:30:00Z","allowedActions":["IN"],"blockedReason":null,"late":false }` (2h illustrative, not default).
+Example attendance `{ "id":"a1","employeeId":"e1","workDate":"2026-12-06","checkIn":"2026-12-06T02:30:00Z","checkOut":null,"status":"CHECKED_IN","late":false,"credit":null }`. Example today `{ "workDate":"2026-12-06","status":"NOT_STARTED","checkIn":null,"checkOut":null,"scheduledStart":"2026-12-06T02:30:00Z","scheduledEnd":"2026-12-06T11:30:00Z","checkInDeadline":"2026-12-06T04:30:00Z","allowedActions":["IN"],"actionWorkDates":{"IN":"2026-12-06"},"blockedReason":null,"late":false }` (2h illustrative, not default).
 
 ## Reports, notifications, Dropbox
 | Method/path | Input | Success data |

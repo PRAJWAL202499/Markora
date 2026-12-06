@@ -1,4 +1,6 @@
 # Shared logical database contract — proposed
+
+The [A3 technical proposal](A3_TECHNICAL_PROPOSAL.md#postgresql-and-attendance-transactions) specifies the device, kiosk, attendance and review rows and the existing receipts they use. These changes await joint approval before migrations are written.
 A owns SQL migrations in backend/migrations/. Use PostgreSQL UUID primary keys, UTC timestamptz, local date for work dates. Tenant-owned rows carry organization_id; composite foreign keys prevent cross-tenant references. Enforce outlet scope in API. Privileged credentials backend only. Use transactions for account creation, punches, corrections, bulk operations, approvals. Schema below is a logical starting point, not executed SQL. Freeze exact names/types with both developers before implementation; no independent changes.
 
 | Entity | Essential fields / constraints |
