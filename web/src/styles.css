@@ -189,4 +189,6 @@ input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--gree
 .kiosk-brand .mark { background: var(--green); }
 .kiosk-display .manage-panel { width: min(100%, 420px); text-align: left; }
 .kiosk-display img { width: min(100%, 420px); height: auto; }
+.kiosk-embedded { min-height: 0; padding: 10px 0 24px; }
+.kiosk-embedded h2 { margin: 0; }
 .pairing-code { font-size: 1.1rem; overflow-wrap: anywhere; }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { apiRequest } from './auth.js';
 import { EmployeeDirectory } from './Workspace.jsx';
 import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, useRequestId } from './ManagementUi.jsx';
-import { KioskAdmin } from './Kiosk.jsx';
+import { KioskAdmin, KioskDisplay } from './Kiosk.jsx';
 import { OutletAdmins } from './OutletAdmins.jsx';
 
 const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
@@ -23,7 +23,7 @@ export function Management({ user, sessionError }) {
 
   return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
-      {(owner ? [...tabs, 'Outlet admins', 'Kiosks'] : tabs).map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+      {[...tabs, owner ? 'Outlet admins' : 'Kiosk'].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
         onClick={() => { setTab(name); setNotice(''); }}>{name}</button>)}
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
@@ -40,7 +40,7 @@ export function Management({ user, sessionError }) {
         case 'Shifts': return <ShiftManagement {...settings} />;
         case 'Devices': return <DeviceManagement {...settings} />;
         case 'Outlet admins': return owner ? <OutletAdmins outlets={items} organizationCode={user.organizationCode} changed={changed} /> : null;
-        case 'Kiosks': return owner ? <KioskAdmin {...settings} /> : null;
+        case 'Kiosk': return !owner ? <KioskDisplay embedded outletId={user.outletId} outletName={items.find(item => item.id === user.outletId)?.name} /> : null;
         default: return <EmployeeManagement {...settings} />;
       }
     }}</Result>
@@ -50,10 +50,20 @@ export function Management({ user, sessionError }) {
 
 function OutletManagement({ outlets, owner, changed }) {
   const [editor, setEditor] = useState(null);
+  const [showKioskSetup, setShowKioskSetup] = useState(false);
   const close = () => setEditor(null);
   const existing = editor?.id;
   return <section aria-label="Outlet management">
-    <div className="manage-heading"><h2>Outlets</h2>{owner && <button className="secondary" onClick={() => setEditor({})}>Add outlet</button>}</div>
+    <div className="manage-heading">
+      <h2>Outlets</h2>
+      {owner && <div className="actions">
+        <button className="secondary" type="button" aria-expanded={showKioskSetup} onClick={() => setShowKioskSetup(value => !value)}>
+          {showKioskSetup ? 'Hide pairing setup' : 'Kiosk pairing setup'}
+        </button>
+        <button className="secondary" onClick={() => setEditor({})}>Add outlet</button>
+      </div>}
+    </div>
+    {owner && showKioskSetup && <div className="manage-panel"><KioskAdmin outlets={outlets} changed={changed} /></div>}
     {editor && <ActionForm key={existing ?? 'new'} title={existing ? 'Edit outlet' : 'Add outlet'} onCancel={close} onSubmit={async form => {
       const body = Object.fromEntries(form);
       delete body.workingDays;

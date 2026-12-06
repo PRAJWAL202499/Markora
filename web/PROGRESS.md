@@ -45,3 +45,8 @@
 
 - Imported the backend owner's outlet-admin routes, migration 012, and updated API contract. Added the super-admin Outlet admins screen with assignment, paginated outlet filtering, activation/deactivation, and one-time credentials on creation/reset.
 - Verified the web production build and a real API browser run against disposable PostgreSQL: create and assign an outlet admin, require a password change, sign in with the new password, show only the assigned outlet, hide the super-admin controls, revoke the existing session on reset, and deactivate/reactivate. B2 browser regressions passed.
+
+### Kiosk role placement
+
+- Outlet administrators open Kiosk in their workspace to pair and display their outlet QR. The panel suppresses a valid kiosk QR from another outlet based on the token's outlet ID. Super admins issue or revoke pairing codes from Outlets → Kiosk pairing setup.
+- Production build and real API browser checks passed for both roles, including a browser paired to the wrong outlet, re-pairing to the assigned outlet, and the full-screen link. Existing API authorization was preserved.
