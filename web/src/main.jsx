@@ -5,7 +5,9 @@ import { AccountForm } from './Workspace.jsx';
 import { Management } from './Management.jsx';
 import { KioskDisplay } from './Kiosk.jsx';
 import sayaBanner from './assets/saya-enterprises.png';
+import { AdminIcon } from './AdminVisuals.jsx';
 import './styles.css';
+import './admin.css';
 
 function BrandPanel() {
   return (
@@ -118,14 +120,15 @@ function SessionView({ user, onLogout, onPasswordChanged }) {
 
   const admin = user.role === 'SUPER_ADMIN' || user.role === 'OUTLET_ADMIN';
   return (
-    <div className="dashboard">
+    <div className={admin ? 'dashboard admin' : 'dashboard'}>
       <header className="dashboard-header">
         <div className="wordmark"><span className="mark" aria-hidden="true" />Markora</div>
+        {admin && <h1 className="workspace-title" id="page-title">Attendance workspace</h1>}
         <div className="dashboard-account">
           <strong>{user.username}</strong>
-          <span>{user.organizationCode}</span>
+          <span>{admin && <><span>{user.role === 'SUPER_ADMIN' ? 'Organization administrator' : 'Outlet administrator'}</span><span aria-hidden="true"> · </span></>}{user.organizationCode}</span>
         </div>
-        <button className="secondary" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
+        <button className="secondary" disabled={busy} onClick={signOut}>{admin && <AdminIcon name="logout" />}{busy ? 'Signing out…' : 'Sign out'}</button>
       </header>
       {admin ? <Management user={user} sessionError={error} /> : <main className="dashboard-content">
         <h1 id="page-title">Employee account</h1>

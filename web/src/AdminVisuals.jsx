@@ -1,0 +1,25 @@
+import React from 'react';
+
+const paths = {
+  Employees: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M20 21v-2a4 4 0 0 0-3-3.87 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M17 3.2a4 4 0 0 1 0 7.6',
+  Outlets: 'M3 9l2-6h14l2 6 M3 9h18v1a3 3 0 0 1-5 2 3 3 0 0 1-4 0 3 3 0 0 1-4 0 3 3 0 0 1-5-2z M5 13v8h14v-8 M9 21v-6h5v6',
+  Shifts: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M12 6v6l4 2',
+  Devices: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2',
+  'Outlet admins': 'M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8.5 11.5l2.5 2.5 4.5-5',
+  Kiosk: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4v4h-4 M14 20v1',
+  plus: 'M12 5v14 M5 12h14',
+  upload: 'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M15 15l6 6',
+  logout: 'M10 4H4v16h6 M9 12h12 M16 7l5 5-5 5',
+};
+
+export function AdminIcon({ name }) {
+  return <svg className="admin-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <path d={paths[name]} />
+  </svg>;
+}
+
+export function StatusBadge({ status, children }) {
+  return <span className="status-badge" data-status={status}>{children}</span>;
+}

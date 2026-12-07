@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { apiRequest } from './auth.js';
 import { ActionForm, DataTable, Field, Options, Result, useData } from './ManagementUi.jsx';
 
+import { StatusBadge } from './AdminVisuals.jsx';
+
 export function OutletAdmins({ outlets, organizationCode, changed }) {
   const [outletId, setOutletId] = useState('');
   const [page, setPage] = useState(1);
@@ -84,7 +86,7 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
       <DataTable label="Outlet admins" columns={['Full name', 'Username', 'Outlet', 'Account', 'Actions']} rows={data.items}
         row={admin => <tr key={admin.id}>
           <td>{admin.fullName ?? '—'}</td><td>{admin.username}</td><td>{outletNames.get(admin.outletId) ?? '—'}</td>
-          <td><span className="account-state" data-active={admin.active}>{admin.active ? 'Active' : 'Inactive'}</span></td>
+          <td><StatusBadge status={admin.active ? 'ACTIVE' : 'INACTIVE'}>{admin.active ? 'Active' : 'Inactive'}</StatusBadge></td>
           <td><div className="actions">
             <button className="secondary" onClick={() => open(admin.active ? 'Deactivate account' : 'Reactivate account', admin)}>
               {admin.active ? 'Deactivate' : 'Reactivate'}

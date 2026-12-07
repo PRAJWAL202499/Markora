@@ -5,6 +5,8 @@ import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, u
 import { KioskAdmin, KioskDisplay } from './Kiosk.jsx';
 import { OutletAdmins } from './OutletAdmins.jsx';
 
+import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
+
 const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -23,14 +25,11 @@ export function Management({ user, sessionError }) {
 
   return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
+      <span className="nav-label">Workspace</span>
       {[...tabs, owner ? 'Outlet admins' : 'Kiosk'].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-        onClick={() => { setTab(name); setNotice(''); }}>{name}</button>)}
+        onClick={() => { setTab(name); setNotice(''); }}><AdminIcon name={name} />{name}</button>)}
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
-    <header className="workspace-heading">
-      <h1 id="page-title">Attendance workspace</h1>
-      <p>{owner ? 'Organization administrator' : 'Outlet administrator'}</p>
-    </header>
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     <Result state={outlets}>{items => {
@@ -150,10 +149,11 @@ function EmployeeManagement({ outlets, version, changed }) {
 
   return <>
     <div className="manage-heading">
-      <h2 id="employees-title">Employees</h2>
+      <div><h2 id="employees-title">Employees</h2>
+        <p>Manage employee accounts, outlet assignments and device access.</p></div>
       <div className="actions">
-        <button className="secondary" disabled={!outlets.length} onClick={() => open({ mode: 'import' })}>Import employees</button>
-        <button className="secondary accent-action" disabled={!outlets.length} onClick={() => open({ mode: 'create' })}>Add employee</button>
+        <button className="secondary" disabled={!outlets.length} onClick={() => open({ mode: 'import' })}><AdminIcon name="upload" />Import employees</button>
+        <button className="secondary accent-action" disabled={!outlets.length} onClick={() => open({ mode: 'create' })}><AdminIcon name="plus" />Add employee</button>
       </div>
     </div>
     {!outlets.length && <p>Add an outlet and a shift before creating employees.</p>}
@@ -276,7 +276,7 @@ function DeviceManagement({ outlets, version, changed }) {
     </ActionForm>}
     <Result state={devices} empty="No devices match these filters.">{items => <DataTable label="Devices"
       columns={['Device', 'Employee', 'Status', 'Actions']} rows={items} row={item => <tr key={item.deviceId}>
-        <td>{item.deviceLabel}</td><td>{names.get(item.employeeId) || '—'}</td><td>{item.status}</td><td><div className="actions">
+        <td>{item.deviceLabel}</td><td>{names.get(item.employeeId) || '—'}</td><td><StatusBadge status={item.status}>{item.status}</StatusBadge></td><td><div className="actions">
           {item.status === 'PENDING' && <button className="secondary" onClick={() => setSelection({ device: item, action: 'approve' })}>Approve</button>}
           {item.status !== 'REVOKED' && <button className="secondary" onClick={() => setSelection({ device: item, action: 'revoke' })}>Revoke</button>}
         </div></td></tr>} />}</Result>

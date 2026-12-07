@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest, authRequest } from './auth.js';
 
+import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
+
 export function AccountForm({ mode, onDone }) {
   const register = mode === 'register';
   const [busy, setBusy] = useState(false);
@@ -81,11 +83,11 @@ export function EmployeeDirectory({ outlets = [], onManage }) {
   }, [query]);
 
   return (
-    <section aria-labelledby="employees-title">
+    <section className="directory" aria-labelledby="employees-title">
       <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), outlet, page: 1 }); }}>
         <div className="field">
           <label htmlFor="employee-search">Search employees</label>
-          <input id="employee-search" type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
+          <div className="search-input"><AdminIcon name="search" /><input placeholder="Search employees..." id="employee-search" type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} /></div>
         </div>
         {outlets.length > 1 && <div className="field">
           <label htmlFor="directory-outlet">Filter by outlet</label>
@@ -108,11 +110,11 @@ export function EmployeeDirectory({ outlets = [], onManage }) {
                 <td role="cell" data-label="Full name">{employee.fullName}</td>
                 <td role="cell" data-label="Username">{employee.username}</td>
                 <td role="cell" data-label="Outlet">{outletNames.get(employee.outletId) ?? '—'}</td>
-                <td role="cell" data-label="Account"><span className="account-state" data-active={employee.active}>{employee.active ? 'Active' : 'Inactive'}</span></td>
-                <td role="cell" data-label="Device">{{ APPROVED: 'Approved', PENDING: 'Pending', REVOKED: 'Revoked' }[employee.deviceStatus] ?? '—'}</td>
+                <td role="cell" data-label="Account"><StatusBadge status={employee.active ? 'ACTIVE' : 'INACTIVE'}>{employee.active ? 'Active' : 'Inactive'}</StatusBadge></td>
+                <td role="cell" data-label="Device"><StatusBadge status={employee.deviceStatus}>{{ APPROVED: 'Approved', PENDING: 'Pending', REVOKED: 'Revoked' }[employee.deviceStatus] ?? '—'}</StatusBadge></td>
                 {onManage && <td role="cell"><div className="actions">
                   <button className="secondary" onClick={() => onManage('Edit employee', employee)}>Edit</button>
-                  <button className="secondary" onClick={() => onManage(employee.active ? 'Deactivate' : 'Reactivate', employee)}>{employee.active ? 'Deactivate' : 'Reactivate'}</button>
+                  <button className={employee.active ? 'secondary caution' : 'secondary'} onClick={() => onManage(employee.active ? 'Deactivate' : 'Reactivate', employee)}>{employee.active ? 'Deactivate' : 'Reactivate'}</button>
                   <button className="secondary" onClick={() => onManage('Reset password', employee)}>Reset password</button>
                 </div></td>}
               </tr>)}</tbody>

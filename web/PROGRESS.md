@@ -50,3 +50,10 @@
 
 - Outlet administrators open Kiosk in their workspace to pair and display their outlet QR. The panel suppresses a valid kiosk QR from another outlet based on the token's outlet ID. Super admins issue or revoke pairing codes from Outlets → Kiosk pairing setup.
 - Production build and real API browser checks passed for both roles, including a browser paired to the wrong outlet, re-pairing to the assigned outlet, and the full-screen link. Existing API authorization was preserved.
+
+### Administrator workspace presentation
+
+- Baseline inventory covered role-specific navigation, sign-out, employee search, outlet filtering, pagination, account actions and import, outlet and shift forms, device approval, outlet-admin management, and kiosk pairing/display.
+- Refined the authenticated admin shell, directory, shared form and table styles in web/src/admin.css. AdminVisuals.jsx provides decorative icons and status badges. The markup changes are in main.jsx, Management.jsx, Workspace.jsx and OutletAdmins.jsx.
+- Production web build and seven backend unit tests passed. Edge with a disposable local PostgreSQL database exercised both roles, employee lifecycle, import and download, filter/search/retry, pagination, device actions and kiosk outlet isolation. Captured the directory before and after at 1920, 1440, 1366, 800 and 390 pixels and checked page overflow. The web package has no lint script.
+- Branch feature/admin-dashboard-ui-overhaul is for local review. No API or database changes. Next implementation phase remains B4.
