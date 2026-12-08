@@ -3,11 +3,11 @@ import { createConfiguredPool, transaction } from './db.js';
 import { hashPassword, validNewPassword } from './passwords.js';
 
 const tenants = [
-  { code: 'demo-north', name: 'Demo North', outlets: [
+  { code: '999998', legacyCode: 'demo-north', name: 'Demo North', outlets: [
     { name: 'Central', shift: 'Morning', start: '08:00', end: '17:00', admin: 'admin', employee: 'employee' },
     { name: 'Station', shift: 'Overnight', start: '22:00', end: '06:00', admin: 'nightadmin', employee: 'nightemployee' },
   ] },
-  { code: 'demo-south', name: 'Demo South', outlets: [
+  { code: '999999', legacyCode: 'demo-south', name: 'Demo South', outlets: [
     { name: 'Market', shift: 'Morning', start: '08:00', end: '17:00', admin: 'admin', employee: 'employee' },
   ] },
 ];
@@ -29,8 +29,9 @@ export function seedDevelopment(pool, password) {
     const created = [];
     for (const tenant of tenants) {
       const { rows: [org] } = await db.query(`INSERT INTO markora.organizations (code, name, employee_code_counter)
-        VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING RETURNING id`,
-      [tenant.code, tenant.name, tenant.outlets.length]);
+        SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM markora.organizations WHERE code = $4)
+        ON CONFLICT (code) DO NOTHING RETURNING id`,
+      [tenant.code, tenant.name, tenant.outlets.length, tenant.legacyCode]);
       if (!org) continue;
 
       await db.query(`INSERT INTO markora.organization_settings (organization_id, late_allowance_minutes)

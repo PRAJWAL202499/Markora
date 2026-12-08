@@ -18,14 +18,16 @@ test('failed onboarding writes roll back the tenant record', async (t) => {
   const pool = testPool();
   t.after(() => pool.end());
   await migrate(pool);
-  const code = randomUUID();
+  let organizationId;
   await assert.rejects(transaction(pool, async (db) => {
-    const { rows: [{ id }] } = await db.query(`INSERT INTO markora.organizations (code, name)
-      VALUES ($1, 'Rollback test') RETURNING id`, [code]);
+    const { rows: [{ id }] } = await db.query(`INSERT INTO markora.organizations (name)
+      VALUES ('Rollback test') RETURNING id`);
+    organizationId = id;
     await db.query(`INSERT INTO markora.organization_settings (organization_id, late_allowance_minutes)
       VALUES ($1, -1)`, [id]);
   }), { code: '23514' });
-  const { rowCount } = await pool.query('SELECT id FROM markora.organizations WHERE code = $1', [code]);
+  assert.ok(organizationId);
+  const { rowCount } = await pool.query('SELECT id FROM markora.organizations WHERE id = $1', [organizationId]);
   assert.equal(rowCount, 0);
 });
 
@@ -42,8 +44,8 @@ test('database protects tenant links, outlet links, usernames and schedule histo
 
   const [tenantA, tenantB, outletA, outletA2, outletB, employeeUser, employee, morning, overnight] =
     Array.from({ length: 9 }, () => randomUUID());
-  await db.query(`INSERT INTO markora.organizations (id, code, name)
-    VALUES ($1, $1::uuid::text, 'A'), ($2, $2::uuid::text, 'B')`, [tenantA, tenantB]);
+  const { rows: [{ code: firstCode }] } = await db.query(`INSERT INTO markora.organizations (id, name)
+    VALUES ($1, 'A'), ($2, 'B') RETURNING code`, [tenantA, tenantB]);
   await db.query(`INSERT INTO markora.outlets (id, organization_id, name)
     VALUES ($1, $4, 'A1'), ($2, $4, 'A2'), ($3, $5, 'B1')`, [outletA, outletA2, outletB, tenantA, tenantB]);
 
@@ -58,6 +60,14 @@ test('database protects tenant links, outlet links, usernames and schedule histo
     await db.query('ROLLBACK TO SAVEPOINT invalid_write');
     await db.query('RELEASE SAVEPOINT invalid_write');
   }
+
+  assert.match(firstCode, /^[0-9]{6}$/);
+  const insertOrganization = "INSERT INTO markora.organizations (code, name) VALUES ($1, 'Other')";
+  await reject(insertOrganization, [firstCode], '23505');
+  for (const invalidCode of ['abcdef', '1234567', '12-34']) {
+    await reject(insertOrganization, [invalidCode], '23514');
+  }
+  await reject('UPDATE markora.organizations SET code = $2 WHERE id = $1', [tenantA, 'abc'], '23514');
 
   await reject(insertUser, [randomUUID(), tenantA, outletA, 'alex', 'EMPLOYEE'], '23505');
   await reject(insertUser, [randomUUID(), tenantA, outletA, 'Alex', 'EMPLOYEE'], '23514');

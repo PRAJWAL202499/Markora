@@ -9,7 +9,7 @@ import { authorize, requireSession } from './session.js';
 
 const adminColumns = 'id, full_name AS "fullName", username, outlet_id AS "outletId", active, '
   + 'must_change_password AS "mustChangePassword"';
-const tenantAdmins = " WHERE organization_id = $1 AND role = 'OUTLET_ADMIN'";
+const tenantAdmins = " WHERE organization_id = $1 AND role = 'OUTLET_ADMIN' AND deleted_at IS NULL";
 const targetAdmin = tenantAdmins + ' AND id = $2';
 
 export function outletAdminsRouter({ pool, webOrigin }) {
@@ -75,6 +75,17 @@ export function outletAdminsRouter({ pool, webOrigin }) {
     );
     if (!rowCount) missing('Outlet admin');
     return res.set('Cache-Control', 'no-store').json({ data: { temporaryPassword } });
+  });
+
+  router.delete('/:id', async (req, res) => {
+    fields(req.body ?? {}, []);
+    const id = uuid(req.params.id, 'id');
+    const [org] = actorScope(req);
+    const { rowCount } = await pool.query(
+      'UPDATE markora.users SET active = false, deleted_at = now()' + targetAdmin, [org, id],
+    );
+    if (!rowCount) missing('Outlet admin');
+    return res.json({ data: { ok: true } });
   });
 
   router.use(managementErrors);

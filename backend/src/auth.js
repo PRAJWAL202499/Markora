@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { transaction } from './db.js';
@@ -11,7 +10,9 @@ import { createVerificationToken, prepareResend, verifyEmail } from './verificat
 const sessionHours = 12;
 const normalize = (value) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const usernamePattern = /^[a-z0-9._-]{1,64}$/;
-const codePattern = /^[a-z0-9-]{1,64}$/;
+// Legacy codes remain valid for sign-in and recovery.
+const loginCodePattern = /^[a-z0-9-]{1,64}$/;
+const codeMessage = 'Enter a 1–6 digit organization code or your existing organization code.';
 const emailPattern = /^[^\s@\u0000-\u001f\u007f]+@[^\s@\u0000-\u001f\u007f]+\.[^\s@\u0000-\u001f\u007f]+$/;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
@@ -30,10 +31,20 @@ async function findLoginUser(db, code, username, lock = false) {
     SELECT u.id, u.organization_id, u.outlet_id, u.username, u.role, u.active,
       u.password_hash, u.must_change_password, o.code AS organization_code
     FROM markora.users u JOIN markora.organizations o ON o.id = u.organization_id
-    WHERE o.code = $1 AND u.username = $2
+    WHERE o.code = $1 AND u.username = $2 AND u.deleted_at IS NULL
     ${lock ? 'FOR UPDATE OF u' : ''}
   `, [code, username]);
   return user;
+}
+
+async function registerOrganization(db, name) {
+  for (;;) {
+    const { rows: [organization] } = await db.query(`
+      INSERT INTO markora.organizations (name) VALUES ($1)
+      ON CONFLICT (code) DO NOTHING RETURNING id, code
+    `, [name]);
+    if (organization) return organization;
+  }
 }
 
 export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) {
@@ -62,20 +73,22 @@ export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) 
     }
     if (Object.keys(fields).length) return invalid(res, fields);
 
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32).replace(/^-|-$/g, '');
-    const organizationCode = `${slug || 'org'}-${randomBytes(8).toString('hex')}`;
     const passwordHash = await hashPassword(password);
-    const { userId, token } = await transaction(pool, async (db) => {
-      const { rows: [org] } = await db.query(`INSERT INTO markora.organizations (code, name)
-        VALUES ($1, $2) RETURNING id`, [organizationCode, name]);
+    const registration = await transaction(pool, async (db) => {
+      const org = await registerOrganization(db, name);
       await db.query(`INSERT INTO markora.organization_settings (organization_id, late_allowance_minutes)
         VALUES ($1, $2)`, [org.id, lateAllowanceMinutes]);
       const { rows: [user] } = await db.query(`INSERT INTO markora.users
         (organization_id, username, password_hash, email, role)
         VALUES ($1, $2, $3, $4, 'SUPER_ADMIN') RETURNING id`, [org.id, account, passwordHash, recoveryEmail]);
-      return { userId: user.id, token: await createVerificationToken(db, org.id, user.id) };
+      return { organizationCode: org.code, userId: user.id, token: await createVerificationToken(db, org.id, user.id) };
+    }).catch((error) => {
+      if (error.code === '2200H') return null;
+      throw error;
     });
+    if (!registration) return apiError(res, 503, 'SERVICE_UNAVAILABLE', 'Organization codes are unavailable.');
 
+    const { organizationCode, userId, token } = registration;
     if (!(await sendVerification(recoveryEmail, token))) {
       console.warn('Registration verification email was unavailable. The registered admin can request a resend.');
     }
@@ -87,7 +100,7 @@ export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) 
     const code = normalize(organizationCode);
     const account = normalize(username);
     const fields = {};
-    if (!codePattern.test(code)) fields.organizationCode = 'Enter an organization code.';
+    if (!loginCodePattern.test(code)) fields.organizationCode = codeMessage;
     if (!usernamePattern.test(account)) fields.username = 'Enter a username.';
     if (!validPasswordInput(password)) fields.password = 'Enter your password.';
     if (!['web', 'mobile'].includes(client)) fields.client = 'Choose web or mobile.';
@@ -134,13 +147,14 @@ export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) 
 
   router.post('/change-password', signedIn, allowPasswordChange, limit(quarterHour, 12), async (req, res) => {
     const { currentPassword, newPassword } = req.body ?? {};
+    const { user, digest, transport } = req.auth;
+    const minimum = user.role === 'EMPLOYEE' ? 10 : 15;
     const fields = {};
     if (!validPasswordInput(currentPassword)) fields.currentPassword = 'Enter your current password.';
-    if (!validNewPassword(newPassword)) fields.newPassword = 'Use 15–128 characters.';
+    if (!validNewPassword(newPassword, minimum)) fields.newPassword = `Use ${minimum}–128 characters.`;
     else if (currentPassword === newPassword) fields.newPassword = 'Choose a different password.';
     if (Object.keys(fields).length) return invalid(res, fields);
 
-    const { user, digest, transport } = req.auth;
     const owner = [user.organization_id, user.id];
     const { rows: [current] } = await pool.query(`SELECT password_hash FROM markora.users
       WHERE organization_id = $1 AND id = $2 AND active`, owner);
@@ -162,7 +176,7 @@ export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) 
     const organizationCode = normalize(req.body?.organizationCode);
     const email = normalize(req.body?.email);
     const fields = {};
-    if (!codePattern.test(organizationCode)) fields.organizationCode = 'Enter an organization code.';
+    if (!loginCodePattern.test(organizationCode)) fields.organizationCode = codeMessage;
     if (email.length > 254 || !emailPattern.test(email)) fields.email = 'Enter a valid email address.';
     if (Object.keys(fields).length) return invalid(res, fields);
 

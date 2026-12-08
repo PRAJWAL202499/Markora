@@ -14,7 +14,8 @@ const deviceQuery = `
     d.approved_at AS "approvedAt", d.revoked_at AS "revokedAt"
   FROM markora.employee_devices d
   JOIN markora.employees e ON (e.organization_id, e.id) = (d.organization_id, d.employee_id)
-  WHERE d.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2)
+  JOIN markora.users u ON (u.organization_id, u.id) = (e.organization_id, e.user_id)
+  WHERE d.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2) AND u.deleted_at IS NULL
 `;
 
 function readPublicKey(pem) {
@@ -95,6 +96,7 @@ export function devicesRouter({ pool, webOrigin }) {
         const target = await db.query(deviceQuery + ' AND d.id = $3 FOR UPDATE OF e', [...scope, id]);
         if (!target.rowCount) missing('Device');
         const { rows: [device] } = await db.query(deviceQuery + ' AND d.id = $3', [...scope, id]);
+        if (!device) missing('Device');
         const actor = req.auth.user.id;
         if (approve && device.status === 'REVOKED') conflict('A revoked key cannot be approved.');
         if ((approve && device.status === 'APPROVED') || (!approve && device.status === 'REVOKED')) return device;

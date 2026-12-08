@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { transaction } from './db.js';
 import {
   actorScope, adminRoles, clockTime, conflict, effectiveDate, fields, getOutlet, invalid,
-  label, localDate, managementErrors, missing, selectedOutlet, sendPage, setVersion, uuid, validateFullName,
+  label, localDate, managementErrors, missing, ownerRoles, selectedOutlet, sendPage, setVersion, uuid, validateFullName,
 } from './management.js';
 import { generateTemporaryPassword } from './passwords.js';
 import { authorize, requireSession } from './session.js';
@@ -25,7 +25,7 @@ const employeeSql = 'SELECT e.id, e.employee_code AS "employeeCode", e.full_name
   + ' JOIN markora.outlets o ON o.organization_id = e.organization_id AND o.id = e.outlet_id'
   + ' LEFT JOIN markora.shift_assignments a ON a.organization_id = e.organization_id AND a.employee_id = e.id'
   + ' AND daterange(a.effective_from, a.effective_to, \'[)\') @> COALESCE($3::date, (now() AT TIME ZONE o.timezone)::date)'
-  + ' WHERE e.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2)';
+  + ' WHERE e.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2) AND u.deleted_at IS NULL';
 const listSql = employeeSql + ' AND ($4::uuid IS NULL OR e.outlet_id = $4)'
   + ' AND ($5::uuid IS NULL OR a.shift_id = $5) AND ($6::boolean IS NULL OR u.active = $6)'
   + ' AND ($7::text IS NULL OR strpos(lower(e.full_name), lower($7)) > 0'
@@ -38,7 +38,8 @@ async function employeeForUpdate(db, scope, id) {
     'SELECT e.*, u.active, o.timezone FROM markora.employees e'
     + ' JOIN markora.users u ON u.organization_id = e.organization_id AND u.id = e.user_id'
     + ' JOIN markora.outlets o ON o.organization_id = e.organization_id AND o.id = e.outlet_id'
-    + ' WHERE e.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2) AND e.id = $3 FOR UPDATE OF e, u',
+    + ' WHERE e.organization_id = $1 AND ($2::uuid IS NULL OR e.outlet_id = $2)'
+    + ' AND u.deleted_at IS NULL AND e.id = $3 FOR UPDATE OF e, u',
     [...scope, id],
   );
   if (!employee) missing('Employee');
@@ -174,6 +175,24 @@ export function employeesRouter({ pool, webOrigin }) {
       return res.json({ data: result });
     });
   }
+
+  router.delete('/:id', authorize({ roles: ownerRoles }), async (req, res) => {
+    fields(req.body ?? {}, []);
+    const id = uuid(req.params.id, 'id');
+    const scope = actorScope(req);
+    await transaction(pool, async (db) => {
+      const employee = await employeeForUpdate(db, scope, id);
+      if (employee.active) await changeActive(db, employee, false);
+      await db.query('UPDATE markora.users SET deleted_at = clock_timestamp() WHERE organization_id = $1 AND id = $2',
+        [employee.organization_id, employee.user_id]);
+      await db.query(`
+        UPDATE markora.employee_devices SET status = 'REVOKED', revoked_at = clock_timestamp(),
+          revoked_by = $3, revoke_reason = 'Employee account deleted'
+        WHERE organization_id = $1 AND employee_id = $2 AND status <> 'REVOKED'
+      `, [employee.organization_id, id, req.auth.user.id]);
+    });
+    return res.json({ data: { ok: true } });
+  });
 
   router.post('/:id/reset-password', async (req, res) => {
     fields(req.body ?? {}, []);
