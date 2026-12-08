@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { resolveAttendanceSchedule } from '../src/attendance-schedule.js';
+import { tokenHash } from '../src/session.js';
+import { a3Fixture } from './a3-fixture.js';
 import { managementFixture, utcDay } from './management-fixture.js';
 
 async function employeeFixture(t) {
@@ -135,4 +138,75 @@ test('employee edits and account controls preserve identity and dated assignment
   assert.equal((await request('/auth/me', restored.data.accessToken)).status, 401);
   assert.equal((await login(newPassword)).status, 401);
   assert.equal((await login(reset.data.temporaryPassword)).data.mustChangePassword, true);
+});
+
+test('employee deletion is scoped and preserves reports and audit while revoking sessions and devices', async (t) => {
+  const today = utcDay();
+  const f = await a3Fixture(t, { now: () => new Date(utcDay(3) + 'T20:00:00Z') });
+  const { pool, request } = f;
+  const org = await f.organization();
+  const foreign = await f.organization();
+  const outlet = await f.outlet(org);
+  const admin = await f.session(org.id, 'OUTLET_ADMIN', outlet.id);
+  const shift = await request('/shifts', org.owner, 'POST', {
+    outletId: outlet.id, name: 'Day', startTime: '08:00', endTime: '17:00',
+  });
+  const { data: { employee, temporaryPassword } } = await request('/employees', org.owner, 'POST', {
+    outletId: outlet.id, shiftId: shift.data.id, fullName: 'Employee To Delete', requestId: randomUUID(),
+  });
+  const path = '/employees/' + employee.id;
+  const password = 'Permanent-' + randomUUID();
+  function login(value) {
+    return request('/auth/login', null, 'POST', {
+      organizationCode: org.code, username: employee.username, password: value, client: 'mobile',
+    });
+  }
+  const first = await login(temporaryPassword);
+  assert.equal((await request('/auth/change-password', first.data.accessToken, 'POST', {
+    currentPassword: temporaryPassword, newPassword: password,
+  })).status, 200);
+  const { data: { accessToken: token } } = await login(password);
+  const { data: approved } = await f.enroll({ token });
+  assert.equal((await request('/devices/' + approved.deviceId + '/approve', admin, 'POST')).data.status, 'APPROVED');
+  const { data: pending } = await f.enroll({ token });
+  assert.equal(pending.status, 'PENDING');
+
+  const corrected = await request('/attendance/' + employee.id + '/' + today, admin, 'PATCH', {
+    status: 'PRESENT', reason: 'Verified attendance', requestId: randomUUID(),
+  });
+  assert.equal(corrected.status, 200);
+  const reports = '/reports/monthly?employeeId=' + employee.id + '&month=' + today.slice(0, 7);
+  const historical = await request(reports + '&throughDate=' + today, admin);
+  assert.equal(historical.data.items[0].fullDays, 1);
+  assert.equal((await request(path, foreign.owner, 'DELETE')).status, 404);
+  assert.equal((await request(path, admin, 'DELETE')).status, 403);
+  assert.equal((await request(path, token, 'DELETE')).status, 403);
+  const pair = await Promise.all([1, 2].map(() => request(path, org.owner, 'DELETE')));
+  assert.deepEqual(pair.map(({ status }) => status).sort(), [200, 404]);
+  assert.deepEqual(pair.find(({ status }) => status === 200).data, { ok: true });
+  assert.equal((await request('/auth/me', token)).error.code, 'UNAUTHENTICATED');
+  assert.equal((await login(password)).error.code, 'INVALID_CREDENTIALS');
+  for (const filter of ['', '?active=true', '?active=false']) {
+    assert.equal((await request('/employees' + filter, org.owner)).data.total, 0);
+  }
+  for (const action of ['reactivate', 'reset-password']) {
+    assert.equal((await request(path + '/' + action, admin, 'POST')).error.code, 'NOT_FOUND');
+  }
+  assert.equal((await request(path, org.owner, 'PATCH', { fullName: 'Other Name' })).status, 404);
+  assert.equal((await request('/devices', admin)).data.total, 0);
+  assert.equal((await request('/devices/' + pending.deviceId + '/approve', admin, 'POST')).status, 404);
+  const { rows: devices } = await pool.query(`
+    SELECT status, revoked_at, revoke_reason FROM markora.employee_devices WHERE employee_id = $1
+  `, [employee.id]);
+  assert.equal(devices.length, 2);
+  assert.ok(devices.every((d) => d.status === 'REVOKED' && d.revoked_at && d.revoke_reason === 'Employee account deleted'));
+  const { rows: [session] } = await pool.query('SELECT revoked_at FROM markora.sessions WHERE token_hash = $1',
+    [tokenHash(token)]);
+  assert.ok(session.revoked_at);
+  assert.equal(await resolveAttendanceSchedule(pool, {
+    organizationId: org.id, outletId: outlet.id, employeeId: employee.id, workDate: utcDay(1),
+  }), null);
+  const audit = await request('/attendance/audit?employeeId=' + employee.id, admin);
+  assert.equal(audit.data.total, 1);
+  assert.deepEqual((await request(reports, admin)).data, historical.data);
 });

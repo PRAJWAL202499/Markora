@@ -1,6 +1,12 @@
 # Backend progress
 
-Branch `prajwal`. A1–A5 and the outlet-admin follow-ups are complete. Hosted Supabase is at migration 013. Automatic attendance deletion stays disabled.
+Branch `prajwal`. Automatic attendance deletion stays disabled.
+
+## Employee soft deletion
+
+- Added `DELETE /api/v1/employees/:id` for the organization's super admin. Reuses dated employment periods and the session trigger, revokes pending and approved devices, and preserves attendance, monthly reports and audit records. Employee editing and outlet-admin deletion use the existing endpoints.
+- `node --test test/employees.integration.js test/outlet-admins.integration.js test/devices.integration.js test/attendance-reports.integration.js` passed 10/10 on disposable PostgreSQL 18.7.
+- Changed migration 014, `src/employees.js`, `src/devices.js`, the employee integration tests and the shared API, context and database docs. Next is numeric organization codes, then the remaining tests and hosted migration rollout.
 
 ## Outlet-admin soft deletion
 

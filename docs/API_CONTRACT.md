@@ -60,12 +60,17 @@ Both admins scoped. No jobRole. No transfers. Shift assignment/override effectiv
 | PATCH /employees/:id | fullName,shiftId,startTimeOverride,endTimeOverride,effectiveFrom | employee |
 | POST /employees/:id/deactivate | reason | employee |
 | POST /employees/:id/reactivate | — | employee |
+| DELETE /employees/:id | No body (or `{}`), super admin only | `200` with `{ "data": { "ok": true } }` |
 | POST /employees/:id/reset-password | — | temporaryPassword (once) |
 | GET /employees/import-template | format=xlsx/csv | file, single Full Name header |
 | POST /employees/import/preview | multipart file,outletId,shiftId | previewId,rows:[{rowNumber,fullName,valid,warning,error}],validCount,invalidCount |
 | POST /employees/import/confirm | previewId,requestId | XLSX binary credentials (one-time) |
 
 Normal admin uses own outlet automatically; reject foreign outlet/shift. Preview is short-lived and bound to admin/tenant; confirm valid rows only after explicit preview acknowledgement, atomic valid batch. Duplicate names allowed; detect repeated batch with requestId, do not return passwords again on retry; return conflict with instructions to reset if lost. XLSX columns Employee ID, Full Name, Username, Temporary Password; no stored plaintext. Use safe spreadsheet cell encoding and no formula execution. Proposed import limit 500 rows, 2 MB. Employee sample `{id:"e1",employeeCode:"EMP001",fullName:"Prajwal",username:"prajwal",outletId:"o1",shiftId:"s1",active:true,deviceStatus:"PENDING"}`; shift `{id:"s1",outletId:"o1",name:"Morning",startTime:"08:00",endTime:"17:00"}`.
+
+`PATCH /employees/:id` accepts a partial edit and returns `200` with `{ "data": { "id": "e1", "employeeCode": "EMP001", "fullName": "Prajwal", "username": "prajwal", "outletId": "o1", "shiftId": "s1", "active": true, "deviceStatus": "PENDING", "startTimeOverride": "09:00", "endTimeOverride": null } }`. Use the employee record ID from `GET /employees` for edit and deletion. The employee code and username stay fixed. Supply a shift from the employee's outlet, `HH:mm` for an individual override, or `null` to use that side of the shift schedule. Assignment changes take effect on `effectiveFrom` (YYYY-MM-DD, defaults to today in the outlet's time zone) and the response shows the assignment on that date. Omit `effectiveFrom` for name-only edits. The name update is immediate.
+
+Employee deletion deactivates the account and revokes its sessions and pending or approved devices in one transaction. The employee ID, employee code and username remain reserved. Attendance, reports and audit history remain available. For an active employee, the outlet-local deletion date remains eligible for historical reporting. Later dates are excluded from scheduled absence calculations. Employee and device lists exclude deleted accounts. Non-super-admins receive `403 FORBIDDEN` for deletion. A missing, foreign or already deleted employee returns `404 NOT_FOUND`. Editing, status changes, password resets and device approval for a deleted employee also return `404 NOT_FOUND`. Sign-in returns `401 INVALID_CREDENTIALS` and revoked sessions return `401 UNAUTHENTICATED`. After deletion, refresh the employee list and total.
 
 ## Devices and kiosk
 
