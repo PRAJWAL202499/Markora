@@ -11,10 +11,11 @@ import { RecoveryEmailSettings } from './Recovery.jsx';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 
-const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices', 'Attendance', 'Reviews', 'Bulk attendance', 'Reports'];
+const organizationTabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
+const attendanceTabs = ['Attendance', 'Reviews', 'Bulk attendance', 'Reports'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export function Management({ user, sessionError }) {
+export function Management({ user, sessionError, renderHeader }) {
   const owner = user.role === 'SUPER_ADMIN';
   const [dropboxCallback, setDropboxCallback] = useState(() => owner ? new URLSearchParams(location.search).get('dropbox') : null);
   const [tab, setTab] = useState(() => owner && (dropboxCallback || location.pathname === '/settings') ? 'Settings' : 'Employees');
@@ -41,19 +42,29 @@ export function Management({ user, sessionError }) {
     if (outletChanged) setOutletVersion(value => value + 1);
   }
 
-  return <div className="dashboard-layout">
+  const groups = [
+    ['Organization', organizationTabs],
+    ['Attendance', attendanceTabs],
+    ['Administration', owner ? ['Outlet admins', 'Settings', 'Exports'] : ['Kiosk']],
+  ];
+  const unread = notifications.data?.unreadCount ?? 0;
+  return <>
+    {renderHeader(<button className="secondary notification-bell" type="button" title="Notifications"
+      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+      aria-current={tab === 'Notifications' ? 'page' : undefined}
+      onClick={() => { notifications.retry(); navigate('Notifications'); }}>
+      <AdminIcon name="Notifications" />
+      {unread > 0 && <span className="notification-count" aria-hidden="true">{unread}</span>}
+    </button>)}
+    <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
-      <span className="nav-label">Workspace</span>
-      {[...tabs, ...(owner ? ['Outlet admins', 'Settings', 'Exports'] : ['Kiosk'])].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-        onClick={() => { setRelatedExport(null); if (name !== 'Settings') setDropboxCallback(null); navigate(name); }}><AdminIcon name={name} />{name}</button>)}
-      <button type="button" aria-current={tab === 'Notifications' ? 'page' : undefined} onClick={() => {
-        notifications.retry();
-        navigate('Notifications');
-      }}>
-        <AdminIcon name="Notifications" />Notifications
-        {notifications.data?.unreadCount > 0 && <span className="notification-count"
-          aria-label={notifications.data.unreadCount + ' unread'}>{notifications.data.unreadCount}</span>}
-      </button>
+      {groups.map(([label, items]) => <div className="nav-group" key={label} role="group" aria-label={label}>
+        <span className="nav-label" aria-hidden="true">{label}</span>
+        {items.map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+          onClick={() => { setRelatedExport(null); if (name !== 'Settings') setDropboxCallback(null); navigate(name); }}>
+          <AdminIcon name={name} />{name}
+        </button>)}
+      </div>)}
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
@@ -78,7 +89,8 @@ export function Management({ user, sessionError }) {
       }
     }}</Result>}
     </main>
-  </div>;
+    </div>
+  </>;
 }
 
 function AttendanceSettings({ dropboxCallback }) {

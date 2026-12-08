@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AdminIcon } from './AdminVisuals.jsx';
 import { apiRequest } from './auth.js';
 import { ActionForm, DataTable, Field, Options, saveDownload, useData } from './ManagementUi.jsx';
 import { indiaDate, PageResults, queryPath, readable } from './AttendanceAdmin.jsx';
@@ -23,12 +24,12 @@ export function AttendanceReports({ outlets, version }) {
   const reports = useData(month ? queryPath('reports/monthly', filters, page) : null, version);
   const names = new Map(outlets.map(outlet => [outlet.id, outlet.name]));
 
-  return <section aria-label="Attendance reports">
+  return <section className="reports-page" aria-label="Attendance reports">
     <div className="manage-heading">
-      <h2>Reports</h2>
+      <div><h2>Reports</h2><p>Review monthly employee attendance.</p></div>
       <div className="actions">
-        <button className="secondary" disabled={!month} onClick={() => setDownload('monthly')}>Download monthly</button>
-        <button className="secondary" onClick={() => setDownload('daily')}>Download daily</button>
+        <button className="secondary accent-action" disabled={!month} onClick={() => setDownload('monthly')}><AdminIcon name="download" />Download monthly</button>
+        <button className="secondary" onClick={() => setDownload('daily')}><AdminIcon name="download" />Download daily</button>
       </div>
     </div>
     <div className="actions manage-tools">
@@ -68,7 +69,7 @@ export function AttendanceReports({ outlets, version }) {
       <DataTable label="Monthly attendance" columns={['Employee', 'Outlet', ...reportColumns.map(([label]) => label)]} rows={items}
         row={row => <tr key={row.employeeId}>
           <td>{row.fullName}<small className="report-code">{row.employeeCode}</small></td><td>{names.get(row.outletId) ?? '—'}</td>
-          {reportColumns.map(([, field]) => <td key={field}>{row[field]}</td>)}
+          {reportColumns.map(([, field]) => <td key={field} data-metric={Number(row[field]) > 0 ? field : undefined}>{row[field]}</td>)}
         </tr>} />
     }</PageResults> : <p>Select a month to view attendance totals.</p>}
   </section>;

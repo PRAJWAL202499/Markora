@@ -15,6 +15,7 @@ const paths = {
   Notifications: 'M18 8a6 6 0 0 0-12 0c0 6-2 7-2 8h16c0-1-2-2-2-8 M10 20a2 2 0 0 0 4 0',
   Exports: 'M6 3h8l4 4v14H6z M14 3v5h4 M12 11v7 M9 15l3 3 3-3',
   plus: 'M12 5v14 M5 12h14',
+  download: 'M12 3v13 M7 11l5 5 5-5 M4 16v5h16v-5',
   upload: 'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M15 15l6 6',
   logout: 'M10 4H4v16h6 M9 12h12 M16 7l5 5-5 5',

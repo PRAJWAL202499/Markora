@@ -34,7 +34,7 @@ export function PageResults({ state, empty, setPage, children }) {
   return <Result state={state}>{data => <>
     {data.items.length ? children(data.items) : <p className="attendance-empty" role="status">{empty}</p>}
     {data.total > 0 && <div className="pagination">
-      <p role="status">Page {data.page} · {data.total} results</p>
+      <p role="status">Page {data.page} · {data.total} {data.total === 1 ? 'result' : 'results'}</p>
       <div>
         <button className="secondary" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)}>Previous</button>
         <button className="secondary" disabled={data.page * data.pageSize >= data.total} onClick={() => setPage(data.page + 1)}>Next</button>

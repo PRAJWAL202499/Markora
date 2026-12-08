@@ -112,3 +112,5 @@
 
 - Refined attendance status labels, employee import instructions, report headings, empty states and confirmation messages. API values and action handlers are unchanged.
 - Production build and browser checks passed for employee creation, editing, import, deactivation, reactivation, password reset, deletion, search, filtering, pagination and retry. Also exercised recovery, outlet/shift management, device actions, kiosk pairing, attendance reviews, bulk marking, reports, notifications and export retry against disposable databases.
+
+- Enterprise web redesign on feature/enterprise-ui-redesign. Updated the shared palette, responsive admin shell, grouped sidebar, existing notifications entry, report toolbar, tables and pagination. Local Edge checks against disposable PostgreSQL passed for navigation, scoped reports, date filters, download formats, notification access and viewport widths of 390, 820 and 1366 pixels. Production build and whitespace check passed. Desktop and phone-width Reports screenshots reviewed. Ready for design review before staging deployment.
