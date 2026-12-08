@@ -64,3 +64,10 @@
 - Android refresh now waits for both today's attendance and recent history and reports completion or errors.
 - Verified with npm run build, the real API browser run on disposable PostgreSQL (registration, settings persistence, outlet-admin denial and existing admin/kiosk flows), Flutter analyze, widget tests and the staging debug APK build. Installed and launched the APK on the connected phone. ADB lost the device before the refresh could be exercised on hardware.
 - No changes to the backend, schema or API contract. Next planned implementation phase remains B4.
+
+## B4 attendance administration
+
+- Branch: feature/b4-attendance-admin. Added the scoped review queue, attendance corrections and audit history, ordinary and holiday bulk previews and confirmation, monthly reports, daily/monthly downloads, and the notification bell with per-user read state.
+- Web production build and diff whitespace check passed. Edge with a disposable PostgreSQL database resolved early and missing checkout reviews, verified an individual timestamp change and audit entry, applied ordinary and holiday bulk changes, confirmed recalculated totals, downloaded CSV/XLSX, marked a notification read, and verified outlet scoping and narrow viewport layout.
+- Corrections preserve punch timestamps by default. Manual replacements take UTC input. No Flutter, backend, database or API contract changes.
+- Next: staging smoke test for B4, then B5. Dropbox setup and outlet self-service kiosk changes are separate.

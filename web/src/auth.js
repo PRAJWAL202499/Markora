@@ -16,8 +16,8 @@ export async function apiRequest(path, {
     body: jsonBody ? JSON.stringify(body) : body,
     signal,
   });
-  if (file && response.ok && response.headers.get('Content-Type')
-    ?.startsWith('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
+  const fileType = file === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (file && response.ok && response.headers.get('Content-Type')?.startsWith(fileType)) {
     return response.blob();
   }
   const payload = await response.json().catch(() => null);

@@ -4,10 +4,12 @@ import { EmployeeDirectory } from './Workspace.jsx';
 import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, useRequestId } from './ManagementUi.jsx';
 import { KioskAdmin, KioskDisplay } from './Kiosk.jsx';
 import { OutletAdmins } from './OutletAdmins.jsx';
+import { AttendanceRecords, BulkAttendance, queryPath } from './AttendanceAdmin.jsx';
+import { AttendanceReports, Notifications } from './AttendanceReports.jsx';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 
-const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
+const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices', 'Attendance', 'Reviews', 'Bulk attendance', 'Reports'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Management({ user, sessionError }) {
@@ -15,8 +17,14 @@ export function Management({ user, sessionError }) {
   const [version, setVersion] = useState(0);
   const [outletVersion, setOutletVersion] = useState(0);
   const [notice, setNotice] = useState('');
+  const [notificationPage, setNotificationPage] = useState(1);
   const outlets = useData('outlets', outletVersion, true);
+  const notifications = useData(queryPath('notifications', {}, notificationPage), version);
   const owner = user.role === 'SUPER_ADMIN';
+  function navigate(name) {
+    setTab(name);
+    setNotice('');
+  }
   function changed(text, outletChanged = false) {
     setNotice(text);
     setVersion(value => value + 1);
@@ -27,17 +35,30 @@ export function Management({ user, sessionError }) {
     <nav className="manage-nav" aria-label="Workspace sections">
       <span className="nav-label">Workspace</span>
       {[...tabs, ...(owner ? ['Outlet admins', 'Settings'] : ['Kiosk'])].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-        onClick={() => { setTab(name); setNotice(''); }}><AdminIcon name={name} />{name}</button>)}
+        onClick={() => navigate(name)}><AdminIcon name={name} />{name}</button>)}
+      <button type="button" aria-current={tab === 'Notifications' ? 'page' : undefined} onClick={() => {
+        notifications.retry();
+        navigate('Notifications');
+      }}>
+        <AdminIcon name="Notifications" />Notifications
+        {notifications.data?.unreadCount > 0 && <span className="notification-count"
+          aria-label={notifications.data.unreadCount + ' unread'}>{notifications.data.unreadCount}</span>}
+      </button>
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    {tab === 'Settings' && owner ? <AttendanceSettings /> : <Result state={outlets}>{items => {
+    {tab === 'Notifications' ? <Notifications state={notifications} setPage={setNotificationPage} changed={changed} navigate={navigate} />
+    : tab === 'Settings' && owner ? <AttendanceSettings /> : <Result state={outlets}>{items => {
       const settings = { outlets: items, owner, version, changed };
       switch (tab) {
         case 'Outlets': return <OutletManagement {...settings} />;
         case 'Shifts': return <ShiftManagement {...settings} />;
         case 'Devices': return <DeviceManagement {...settings} />;
+        case 'Attendance': return <AttendanceRecords key="attendance" {...settings} />;
+        case 'Reviews': return <AttendanceRecords key="reviews" {...settings} reviews />;
+        case 'Bulk attendance': return <BulkAttendance {...settings} />;
+        case 'Reports': return <AttendanceReports {...settings} />;
         case 'Outlet admins': return owner ? <OutletAdmins outlets={items} organizationCode={user.organizationCode} changed={changed} /> : null;
         case 'Kiosk': return !owner ? <KioskDisplay embedded outletId={user.outletId} outletName={items.find(item => item.id === user.outletId)?.name} /> : null;
         default: return <EmployeeManagement {...settings} />;

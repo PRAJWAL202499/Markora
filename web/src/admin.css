@@ -204,3 +204,32 @@
   .admin .workspace-title { grid-column: 1; }
   .admin .directory-search .field { flex-basis: 100%; max-width: none; }
 }
+
+.admin .notification-count {
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #d8f0e2;
+  color: var(--rail);
+  font-size: 12px;
+}
+.admin .attendance-time-fields, .admin .attendance-form-group {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+.admin .attendance-time-fields { max-width: 700px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.admin .attendance-time-fields .help, .admin .form-fields > p { margin: 0; }
+.admin .attendance-employee-list {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--control-radius);
+}
+.admin .attendance-empty { color: var(--subtle); }
+.admin .attendance-state { text-transform: capitalize; }
+.admin .report-code { display: block; color: var(--subtle); font-weight: 400; }
