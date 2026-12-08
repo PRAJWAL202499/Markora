@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'api.dart';
 import 'attendance.dart';
 
@@ -28,10 +29,14 @@ class MarkoraApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: _canvas,
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xff053326),
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.white,
+          foregroundColor: _ink,
           surfaceTintColor: Colors.transparent,
-          toolbarHeight: 68,
+          toolbarHeight: 56,
+          systemOverlayStyle: SystemUiOverlayStyle(
+            statusBarColor: Color(0xff0d3529),
+            statusBarIconBrightness: Brightness.light,
+          ),
         ),
         inputDecorationTheme: const InputDecorationTheme(
           filled: true,
@@ -93,7 +98,7 @@ class _MarkoraWordmark extends StatelessWidget {
         const Flexible(
           child: Text(
             'Employee',
-            style: TextStyle(fontSize: 14, color: Color(0xffdceee3)),
+            style: TextStyle(fontSize: 14, color: _muted),
           ),
         ),
       ],
@@ -146,6 +151,7 @@ class _SignInPageState extends State<SignInPage> {
   String? _account;
   String? _employeeUserId;
   String? _message;
+  int _tab = 0;
   bool _checking = true;
   bool _busy = false;
   bool _changeRequired = false;
@@ -166,6 +172,7 @@ class _SignInPageState extends State<SignInPage> {
           final user = await request('auth/me', token: saved);
           if (user['role'] == 'EMPLOYEE') {
             _token = saved;
+            _tab = 0;
             _account = user['username'] as String;
             _employeeUserId = user['id'] as String;
           } else {
@@ -227,6 +234,7 @@ class _SignInPageState extends State<SignInPage> {
       }
       await storage.write(key: sessionKey, value: token);
       _token = token;
+      _tab = 0;
       _account = user['username'] as String;
       _employeeUserId = user['id'] as String;
       _changeRequired = data['mustChangePassword'] == true;
@@ -295,21 +303,28 @@ class _SignInPageState extends State<SignInPage> {
           title: const _MarkoraWordmark(employee: true),
           actions: [
             IconButton(
-              tooltip: 'Change password',
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                      _changingPassword = true;
-                      _message = null;
-                    }),
-              icon: const Icon(Icons.lock_outline, color: _canvas),
+              tooltip: 'Account',
+              icon: const Icon(Icons.person_outline),
+              onPressed: () => setState(() => _tab = 2),
             ),
-            TextButton(
-              onPressed: _busy ? null : _signOut,
-              style: TextButton.styleFrom(foregroundColor: _canvas),
-              child: const Text('Sign out'),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          height: 66,
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xffdcf5e5),
+          onDestinationSelected: (i) => setState(() => _tab = i),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              label: 'Home',
             ),
-            const SizedBox(width: 8),
+            NavigationDestination(icon: Icon(Icons.history), label: 'History'),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              label: 'Profile',
+            ),
           ],
         ),
         body: SafeArea(
@@ -318,6 +333,13 @@ class _SignInPageState extends State<SignInPage> {
             username: _account ?? '',
             token: _token!,
             sessionMessage: _message,
+            tab: _tab,
+            openHistory: () => setState(() => _tab = 1),
+            changePassword: () => setState(() {
+              _changingPassword = true;
+              _message = null;
+            }),
+            signOut: _busy ? null : _signOut,
           ),
         ),
       );
