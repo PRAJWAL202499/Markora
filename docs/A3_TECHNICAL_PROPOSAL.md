@@ -4,7 +4,7 @@
 
 ## Endpoints
 
-All routes inherit `/api/v1` and the existing response envelope. Employee routes require an active employee mobile Bearer session and a completed first password change. Both admins can manage devices within their scope. Settings and kiosk administration require the super admin.
+All routes inherit `/api/v1` and the existing response envelope. Employee routes require an active employee mobile Bearer session and a completed first password change. Both admins can manage devices and kiosks within their scope. The kiosk scope comes from the authenticated organization and, for outlet admins, the assigned outlet. Settings require a super-admin session.
 
 | Route | Input | Success data or effect |
 |---|---|---|
@@ -15,7 +15,7 @@ All routes inherit `/api/v1` and the existing response envelope. Employee routes
 | `GET /devices` | `outletId`, `status`, `page`, `pageSize` optional | Paginated device summaries. Scope is derived from the admin session. |
 | `POST /devices/:id/approve` | Empty | Device summary. In one transaction approve the pending key and revoke the previous approved key. |
 | `POST /devices/:id/revoke` | `reason` | Device summary. Revoke a pending or approved key. A revoked key stays revoked and a replacement uses a new key pair. |
-| `POST /kiosks` | `outletId`, `name` | `{kioskId,pairingCode,expiresAt}`. The code is returned once. |
+| `POST /kiosks` | `name`, `outletId` required for super admins and optional for outlet admins | `{kioskId,pairingCode,expiresAt}`. The code is returned once. |
 | `GET /kiosks` | `outletId` optional | Array of `{kioskId,outletId,name,active,paired}`. |
 | `POST /kiosks/:id/revoke` | Empty | `{ok:true}`. Disable the kiosk, pairing code, session and outstanding QR tokens. |
 | `POST /kiosks/pair` | `pairingCode` | `{outletName}` and restricted kiosk session cookie. |

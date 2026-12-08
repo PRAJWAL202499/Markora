@@ -16,7 +16,6 @@ test('kiosk pairing is scoped, expiring and single-use, with revocable secure QR
   const register = (outletId, token = a.owner) =>
     request('/kiosks', token, 'POST', { outletId, name: 'Lobby kiosk' });
   assert.equal((await register(foreign.id)).status, 404);
-  assert.equal((await register(local.id, admin)).status, 403);
   assert.equal((await request('/settings', admin)).status, 403);
   assert.deepEqual((await request('/settings', a.owner)).data, {
     qrIntervalSeconds: 30, lateAllowanceMinutes: 120, weeklyExportDay: null, weeklyExportTime: null,
@@ -27,7 +26,9 @@ test('kiosk pairing is scoped, expiring and single-use, with revocable secure QR
   const pair = (pairingCode, headers = { Origin: webOrigin }) =>
     request('/kiosks/pair', null, 'POST', { pairingCode }, headers);
   assert.equal((await pair(expired.pairingCode)).error.code, 'INVALID_PAIRING_CODE');
-  const kiosk = (await register(local.id)).data;
+  const registration = await register(undefined, admin);
+  assert.equal(registration.status, 201);
+  const kiosk = registration.data;
   assert.equal((await pair(kiosk.pairingCode, {})).status, 403);
   const results = await Promise.all([pair(kiosk.pairingCode), pair(kiosk.pairingCode)]);
   assert.deepEqual(results.map(({ status }) => status).sort(), [200, 400]);
@@ -63,6 +64,51 @@ test('kiosk pairing is scoped, expiring and single-use, with revocable secure QR
   assert.equal((await request('/settings', b.owner)).data.qrIntervalSeconds, 30);
   const revoke = (token) => request('/kiosks/' + kiosk.kioskId + '/revoke', token, 'POST');
   assert.equal((await revoke(b.owner)).status, 404);
-  assert.equal((await revoke(a.owner)).status, 200);
+  assert.deepEqual((await revoke(admin)).data, { ok: true });
   assert.equal((await qr()).status, 401);
+});
+
+test('kiosk management uses the signed-in administrator’s organization and outlet', async (t) => {
+  const { organization, outlet, session, request } = await a3Fixture(t);
+  const org = await organization();
+  const other = await organization();
+  const local = await outlet(org, { name: 'Local' });
+  const nearby = await outlet(org, { name: 'Nearby' });
+  const remote = await outlet(other, { name: 'Remote' });
+  const admin = await session(org.id, 'OUTLET_ADMIN', local.id);
+  const employee = await session(org.id, 'EMPLOYEE', local.id);
+  const pending = await session(org.id, 'OUTLET_ADMIN', local.id, undefined, true);
+  const register = (token, outletId) => request('/kiosks', token, 'POST', { outletId, name: 'Lobby' });
+  const list = (token, outletId) => request('/kiosks' + (outletId ? '?outletId=' + outletId : ''), token);
+  const revoke = (token, kioskId) => request(`/kiosks/${kioskId}/revoke`, token, 'POST');
+
+  assert.equal((await register(org.owner)).status, 400);
+  const own = await register(admin, local.id);
+  const sibling = await register(org.owner, nearby.id);
+  const foreign = await register(other.owner, remote.id);
+  for (const result of [own, sibling, foreign]) assert.equal(result.status, 201);
+  const ids = (result) => result.data.map(({ kioskId }) => kioskId).sort();
+  assert.deepEqual(ids(await list(admin)), [own.data.kioskId]);
+  assert.deepEqual(ids(await list(admin, local.id)), [own.data.kioskId]);
+  assert.deepEqual(ids(await list(org.owner)), [own.data.kioskId, sibling.data.kioskId].sort());
+  assert.deepEqual(ids(await list(org.owner, nearby.id)), [sibling.data.kioskId]);
+  assert.equal((await list(org.owner, remote.id)).status, 404);
+
+  for (const target of [nearby.id, remote.id]) {
+    assert.equal((await register(admin, target)).status, 404);
+    assert.equal((await list(admin, target)).status, 404);
+  }
+  for (const { data } of [sibling, foreign]) assert.equal((await revoke(admin, data.kioskId)).status, 404);
+  for (const [token, status] of [[employee, 403], [pending, 403], [undefined, 401]]) {
+    assert.equal((await register(token, local.id)).status, status);
+    assert.equal((await list(token)).status, status);
+    assert.equal((await revoke(token, own.data.kioskId)).status, status);
+  }
+  for (const settings of [{ qrIntervalSeconds: 5 }, { lateAllowanceMinutes: 30 }]) {
+    assert.equal((await request('/settings', admin, 'PATCH', settings)).status, 403);
+  }
+  assert.deepEqual((await revoke(org.owner, sibling.data.kioskId)).data, { ok: true });
+  assert.equal((await request('/kiosks/pair', null, 'POST', { pairingCode: sibling.data.pairingCode },
+    { Origin: webOrigin })).error.code, 'INVALID_PAIRING_CODE');
+  assert.equal((await list(other.owner)).data[0].active, true);
 });

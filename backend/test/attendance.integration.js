@@ -13,8 +13,8 @@ async function attendanceFixture(t, options = {}) {
   const key = deviceKey();
   const { data: device } = await enroll(person, key);
 
-  async function kiosk(owner = org, target = branch) {
-    const registered = await request('/kiosks', owner.owner, 'POST', { name: 'Kiosk', outletId: target.id });
+  async function kiosk(owner = org, target = branch, token = owner.owner) {
+    const registered = await request('/kiosks', token, 'POST', { name: 'Kiosk', outletId: target.id });
     assert.equal(registered.status, 201);
     const { pairingCode, kioskId } = registered.data;
     const paired = await request('/kiosks/pair', null, 'POST', { pairingCode }, { Origin: webOrigin });
@@ -52,7 +52,8 @@ async function attendanceFixture(t, options = {}) {
 
 test('punch requires an approved device, exact proof, current QR, and matching tenant and outlet', async (t) => {
   const f = await attendanceFixture(t);
-  const kiosk = await f.kiosk();
+  const admin = await f.session(f.org.id, 'OUTLET_ADMIN', f.branch.id);
+  const kiosk = await f.kiosk(f.org, f.branch, admin);
   const qr = await kiosk.qr();
   assert.equal((await f.punch(f.proof(qr), f.org.owner)).status, 403);
   assert.equal((await f.punch(f.proof(qr))).error.code, 'DEVICE_NOT_APPROVED');
@@ -74,7 +75,7 @@ test('punch requires an approved device, exact proof, current QR, and matching t
   f.moveTo('2026-12-07T08:00:30Z');
   assert.equal((await f.punch(f.proof(qr))).error.code, 'QR_EXPIRED');
   const beforeRevoke = await kiosk.qr();
-  await f.request('/kiosks/' + kiosk.kioskId + '/revoke', f.org.owner, 'POST');
+  assert.equal((await f.request('/kiosks/' + kiosk.kioskId + '/revoke', admin, 'POST')).status, 200);
   assert.equal((await f.punch(f.proof(beforeRevoke))).error.code, 'QR_INVALID');
   assert.deepEqual((await f.history()).data.items, []);
   const { rows: [{ size }] } = await f.pool.query(

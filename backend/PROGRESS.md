@@ -2,6 +2,12 @@
 
 Branch `prajwal`. A1–A5 and the A2 outlet-admin follow-up are complete. Hosted Supabase is at migration 012. Automatic attendance deletion stays disabled.
 
+## Outlet-scoped kiosk management
+
+- Outlet admins can register and pair kiosks in their assigned outlet and list or revoke those kiosks. Super admins retain organization-wide scope and exclusive access to organization settings. The [API contract](../docs/API_CONTRACT.md#devices-and-kiosk) and A3 technical proposal document the request and response formats.
+- `node --test test/kiosks.integration.js test/attendance.integration.js` passed 11/11 on a disposable PostgreSQL 18 database. Tests cover role and outlet scope, single-use pairing, secure cookies, QR expiry and kiosk revocation during attendance validation.
+- Changed `src/kiosks.js`, `test/kiosks.integration.js`, `test/attendance.integration.js` and the two shared API documents. No database migration for kiosk permissions. Next is client integration after the backend revision is deployed. No kiosk backend blockers.
+
 ## A2 follow-up — outlet-admin accounts
 
 - `59e908f` adds the four `/api/v1/outlet-admins` routes for super admins. They use account IDs, enforce organization and outlet scope, and share the tenant-wide username constraint with the other roles. Migration `012_outlet_admin_full_name.sql` adds nullable `users.full_name` for legacy compatibility. New accounts and resets use the shared temporary-password generator and require a password change. The existing database trigger revokes sessions on reset and deactivation.

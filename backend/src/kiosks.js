@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { apiError } from './http.js';
 import {
-  actorScope, fields, getOutlet, label, managementErrors, missing, ownerRoles, selectedOutlet, uuid,
+  actorScope, adminRoles, fields, getOutlet, label, managementErrors, missing, selectedOutlet, uuid,
 } from './management.js';
 import { issueQrToken } from './qr-token.js';
 import { authorize, cookieOptions, randomToken, requireSession, tokenHash } from './session.js';
@@ -14,7 +14,7 @@ const pairingDuration = 5 * 60 * 1000;
 
 export function kiosksRouter({ pool, webOrigin, qrSecret, now }) {
   const router = Router();
-  const owner = [requireSession(pool, webOrigin), authorize({ roles: ownerRoles })];
+  const admin = [requireSession(pool, webOrigin), authorize({ roles: adminRoles })];
   const limitPairing = rateLimit({
     windowMs: pairingDuration, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (_req, res) => apiError(res, 429, 'RATE_LIMITED', 'Try pairing again later.'),
@@ -67,7 +67,7 @@ export function kiosksRouter({ pool, webOrigin, qrSecret, now }) {
     } });
   });
 
-  router.post('/', owner, async (req, res) => {
+  router.post('/', admin, async (req, res) => {
     const body = fields(req.body, ['outletId', 'name']);
     const scope = actorScope(req);
     const outlet = await getOutlet(pool, scope, selectedOutlet(req, body.outletId, true));
@@ -81,7 +81,7 @@ export function kiosksRouter({ pool, webOrigin, qrSecret, now }) {
     return res.status(201).json({ data: { kioskId, pairingCode, expiresAt } });
   });
 
-  router.get('/', owner, async (req, res) => {
+  router.get('/', admin, async (req, res) => {
     const scope = actorScope(req);
     const outletId = selectedOutlet(req, req.query.outletId);
     if (outletId) await getOutlet(pool, scope, outletId);
@@ -94,15 +94,15 @@ export function kiosksRouter({ pool, webOrigin, qrSecret, now }) {
     return res.json({ data: rows });
   });
 
-  router.post('/:id/revoke', owner, async (req, res) => {
+  router.post('/:id/revoke', admin, async (req, res) => {
     fields(req.body ?? {}, []);
     const id = uuid(req.params.id, 'id');
     const result = await pool.query(`
       UPDATE markora.kiosks
-      SET revoked_at = COALESCE(revoked_at, $3), pairing_code_hash = NULL,
+      SET revoked_at = COALESCE(revoked_at, $4), pairing_code_hash = NULL,
         session_token_hash = NULL, session_expires_at = NULL
-      WHERE organization_id = $1 AND id = $2
-    `, [req.auth.user.organization_id, id, now()]);
+      WHERE organization_id = $1 AND ($2::uuid IS NULL OR outlet_id = $2) AND id = $3
+    `, [...actorScope(req), id, now()]);
     if (!result.rowCount) missing('Kiosk');
     return res.json({ data: { ok: true } });
   });

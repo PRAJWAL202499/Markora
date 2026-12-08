@@ -89,11 +89,13 @@ For kiosk browser development use the same `localhost` hostname for web and API,
 | GET /devices | outletId,status,page,pageSize | list devices |
 | POST /devices/:id/approve | — | device; revoke old approved key atomically |
 | POST /devices/:id/revoke | reason | device |
-| POST /kiosks | outletId,name | kioskId,pairingCode,expiresAt (super admin) |
-| GET /kiosks | outletId | array kiosks (super admin) |
-| POST /kiosks/:id/revoke | — | ok:true (super admin) |
-| POST /kiosks/pair | pairingCode | restricted kiosk session cookie,outletName |
-| GET /kiosks/qr | kiosk cookie | qrToken,expiresAt,serverTime,refreshIntervalSeconds,outletName |
+| POST /kiosks | `name`, `outletId` (required for super admins) | `201` with `{kioskId, pairingCode, expiresAt}` |
+| GET /kiosks | Optional `outletId` query parameter | `200` with `[{kioskId, outletId, name, active, paired}]` |
+| POST /kiosks/:id/revoke | No body (or `{}`) | `200` with `{ok: true}` |
+| POST /kiosks/pair | `pairingCode` | `200` with `{outletName}` and the restricted kiosk session cookie |
+| GET /kiosks/qr | Kiosk cookie | `200` with `{qrToken, expiresAt, serverTime, refreshIntervalSeconds, outletName}` |
+
+Super admins manage kiosks across their organization. Outlet admins can omit `outletId` on registration and listing to use their session's assigned outlet. An explicit `outletId` must match that assignment. A known ID outside the allowed scope or an unknown kiosk/outlet returns `404 NOT_FOUND`. A session without an administrator role returns `403 FORBIDDEN` on the management routes. Web sessions require the configured web origin for writes. The single-use pairing code is returned only at registration and expires after five minutes. QR interval and late-check-in allowance settings require a super-admin session.
 
 ## Attendance and reviews
 Employees punch for themselves. Admins may read and correct scoped data. Status enum `NOT_STARTED, CHECKED_IN, PRESENT, HALF_DAY, ABSENT, INCOMPLETE, EARLY_OUT_PENDING, HOLIDAY, HOLIDAY_WORK_PENDING, HOLIDAY_WORKED`. The `late` boolean is separate from status. Credit is null for unresolved records, 1 for present or approved holiday work, 0.5 for admin-assigned half days and 0 for absent or off days.
