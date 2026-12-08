@@ -26,13 +26,13 @@ export function Management({ user, sessionError }) {
   return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
       <span className="nav-label">Workspace</span>
-      {[...tabs, owner ? 'Outlet admins' : 'Kiosk'].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+      {[...tabs, ...(owner ? ['Outlet admins', 'Settings'] : ['Kiosk'])].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
         onClick={() => { setTab(name); setNotice(''); }}><AdminIcon name={name} />{name}</button>)}
     </nav>
     <main className="dashboard-content" aria-labelledby="page-title">
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    <Result state={outlets}>{items => {
+    {tab === 'Settings' && owner ? <AttendanceSettings /> : <Result state={outlets}>{items => {
       const settings = { outlets: items, owner, version, changed };
       switch (tab) {
         case 'Outlets': return <OutletManagement {...settings} />;
@@ -42,9 +42,35 @@ export function Management({ user, sessionError }) {
         case 'Kiosk': return !owner ? <KioskDisplay embedded outletId={user.outletId} outletName={items.find(item => item.id === user.outletId)?.name} /> : null;
         default: return <EmployeeManagement {...settings} />;
       }
-    }}</Result>
+    }}</Result>}
     </main>
   </div>;
+}
+
+function AttendanceSettings() {
+  const settings = useData('settings');
+  const [savedAllowance, setSavedAllowance] = useState(null);
+
+  return <section aria-labelledby="settings-title">
+    <div className="manage-heading"><h2 id="settings-title">Settings</h2></div>
+    <Result state={settings}>{data => {
+      const allowance = savedAllowance ?? data.lateAllowanceMinutes;
+      return <>
+        {savedAllowance !== null && <p className="notice" role="status">Late check-in allowance saved.</p>}
+        <ActionForm key={allowance} title="Attendance" onSubmit={async form => {
+          const updated = await apiRequest('settings', {
+            method: 'PATCH',
+            body: { lateAllowanceMinutes: Number(form.get('lateAllowanceMinutes')) },
+          });
+          setSavedAllowance(updated.lateAllowanceMinutes);
+        }}>
+          <Field name="lateAllowanceMinutes" label="Late check-in allowance (minutes)"
+            type="number" min="0" max="2147483647" step="1" defaultValue={allowance} />
+          <p className="help">Applies across all outlets. Check-in closes at the end of the allowance or the scheduled shift end, whichever comes first.</p>
+        </ActionForm>
+      </>;
+    }}</Result>
+  </section>;
 }
 
 function OutletManagement({ outlets, owner, changed }) {

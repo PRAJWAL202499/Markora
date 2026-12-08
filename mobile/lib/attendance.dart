@@ -88,6 +88,12 @@ class _AttendancePanelState extends State<AttendancePanel> {
   Future<Map<String, dynamic>> _loadRecent() =>
       request('attendance/me/history?page=1&pageSize=3', token: widget.token);
 
+  Future<void> _refreshAttendance() async {
+    _recent = _loadRecent();
+    await Future.wait<void>([_refresh(), _recent.then<void>((_) {})]);
+    _message = 'Attendance refreshed.';
+  }
+
   Future<void> _refresh() async {
     _today = null;
     _status = null;
@@ -365,12 +371,7 @@ class _AttendancePanelState extends State<AttendancePanel> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          setState(() => _recent = _loadRecent());
-                          _perform(_refresh);
-                        },
+                  onPressed: _busy ? null : () => _perform(_refreshAttendance),
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Refresh attendance'),
                 ),

@@ -14,7 +14,8 @@ export function AccountForm({ mode, onDone }) {
     const body = Object.fromEntries(new FormData(event.currentTarget));
     if (register) {
       for (const field of ['organizationName', 'username', 'email']) body[field] = body[field].trim();
-      body.lateAllowanceMinutes = Number(body.lateAllowanceMinutes);
+      // Registration still requires an initial value. Super admins can change it in Settings.
+      body.lateAllowanceMinutes = 15;
     }
     setBusy(true);
     setError('');
@@ -39,7 +40,6 @@ export function AccountForm({ mode, onDone }) {
           <Field name="organizationName" label="Organization name" maxLength={120} autoComplete="organization" />
           <Field name="username" label="Administrator username" pattern="[A-Za-z0-9._\-]{1,64}" autoComplete="username" />
           <Field name="email" label="Recovery email" type="email" maxLength={254} autoComplete="email" />
-          <Field name="lateAllowanceMinutes" label="Late check-in allowance (minutes)" type="number" min="0" max="2147483647" step="1" />
         </> : <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" />}
         <Field name={register ? 'password' : 'newPassword'} label="New password (at least 15 characters)" type="password" autoComplete="new-password" minLength={15} maxLength={128} />
         {error && <p className="error" role="alert">{error}</p>}

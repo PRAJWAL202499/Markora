@@ -57,3 +57,10 @@
 - Refined the authenticated admin shell, directory, shared form and table styles in web/src/admin.css. AdminVisuals.jsx provides decorative icons and status badges. The markup changes are in main.jsx, Management.jsx, Workspace.jsx and OutletAdmins.jsx.
 - Production web build and seven backend unit tests passed. Edge with a disposable local PostgreSQL database exercised both roles, employee lifecycle, import and download, filter/search/retry, pagination, device actions and kiosk outlet isolation. Captured the directory before and after at 1920, 1440, 1366, 800 and 390 pixels and checked page overflow. The web package has no lint script.
 - Branch feature/admin-dashboard-ui-overhaul is for local review. No API or database changes. Next implementation phase remains B4.
+
+### Registration, settings and refresh follow-up
+
+- Removed the Saya banner from the web sign-in and registration layout. New organizations use a 15-minute late check-in allowance, matching the demo seed. Super admins edit it in Settings through the existing GET/PATCH settings API.
+- Android refresh now waits for both today's attendance and recent history and reports completion or errors.
+- Verified with npm run build, the real API browser run on disposable PostgreSQL (registration, settings persistence, outlet-admin denial and existing admin/kiosk flows), Flutter analyze, widget tests and the staging debug APK build. Installed and launched the APK on the connected phone. ADB lost the device before the refresh could be exercised on hardware.
+- No changes to the backend, schema or API contract. Next planned implementation phase remains B4.

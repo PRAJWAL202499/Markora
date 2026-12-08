@@ -4,7 +4,6 @@ import { authRequest } from './auth.js';
 import { AccountForm } from './Workspace.jsx';
 import { Management } from './Management.jsx';
 import { KioskDisplay } from './Kiosk.jsx';
-import sayaBanner from './assets/saya-enterprises.png';
 import { AdminIcon } from './AdminVisuals.jsx';
 import './styles.css';
 import './admin.css';
@@ -13,14 +12,6 @@ function BrandPanel() {
   return (
     <aside className="brand">
       <div className="wordmark"><span className="mark" aria-hidden="true" />Markora</div>
-      <picture className="brand-banner">
-        <source media="(min-width: 1024px)" srcSet={sayaBanner} />
-        <img
-          width="671"
-          height="97"
-          alt="Saya Enterprises — Sales and Service of Agricultural Machineries and Implements"
-        />
-      </picture>
       <p className="brand-footer">Attendance workspace</p>
     </aside>
   );

@@ -34,8 +34,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #286b4e; outline-
   background: #d5e5bf;
   clip-path: polygon(0 100%, 0 42%, 24% 14%, 50% 44%, 76% 14%, 100% 42%, 100% 100%, 76% 100%, 76% 53%, 50% 83%, 24% 53%, 24% 100%);
 }
-.brand-banner { display: none; }
-.brand-banner img { display: block; width: 100%; height: auto; }
 .brand-footer { margin: 0; padding-top: 18px; border-top: 1px solid #527165; font-size: .85rem; color: #d4e0d6; }
 
 .workspace { display: grid; place-items: center; padding: clamp(28px, 6vw, 104px); }
@@ -95,12 +93,6 @@ input:hover, input:focus { border-color: #57816b; }
 .help { margin: 27px 0 0; font-size: .87rem; }
 .error { margin: 0; padding-left: 12px; border-left: 2px solid #a93027; color: #89251e; line-height: 1.5; }
 .session-action { margin-top: 24px; }
-@keyframes appear { from { opacity: 0; transform: translateY(7px); } }
-
-@media (min-width: 1024px) {
-  .brand-banner { display: block; animation: appear 360ms ease-out both; }
-}
-
 @media (max-width: 720px) {
   .layout { display: block; }
   .brand { padding: 24px max(24px, calc((100vw - 416px) / 2)); }
