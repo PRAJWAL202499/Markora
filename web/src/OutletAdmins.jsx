@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiRequest } from './auth.js';
 import { ActionForm, DataTable, Field, Options, Result, useData } from './ManagementUi.jsx';
 
@@ -14,6 +14,12 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
   if (outletId) params.set('outletId', outletId);
   const admins = useData(`outlet-admins?${params}`, version);
   const outletNames = new Map(outlets.map(outlet => [outlet.id, outlet.name]));
+
+  useEffect(() => {
+    if (!admins.data) return;
+    const lastPage = Math.max(1, Math.ceil(admins.data.total / admins.data.pageSize));
+    if (page > lastPage) setPage(lastPage);
+  }, [admins.data, page]);
 
   function open(mode, admin) {
     setCredentials(null);
@@ -68,7 +74,10 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
     {editor?.admin && <ActionForm key={`${editor.mode}/${editor.admin.id}`} title={editor.mode} submit={editor.mode}
       onCancel={() => setEditor(null)} onSubmit={async () => {
         const path = `outlet-admins/${editor.admin.id}`;
-        if (editor.mode === 'Reset password') {
+        if (editor.mode === 'Delete account') {
+          await apiRequest(path, { method: 'DELETE' });
+          saved('Outlet administrator deleted.');
+        } else if (editor.mode === 'Reset password') {
           const data = await apiRequest(`${path}/reset-password`, { body: {} });
           setCredentials({ username: editor.admin.username, password: data.temporaryPassword });
           saved('Temporary password reset.');
@@ -80,6 +89,7 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
       <p>{editor.admin.username} · {outletNames.get(editor.admin.outletId) ?? 'Assigned outlet'}</p>
       <p>{editor.mode === 'Reactivate account' ? 'Restore access to this outlet.'
         : editor.mode === 'Reset password' ? 'This replaces the current password and ends existing sessions.'
+        : editor.mode === 'Delete account' ? 'This permanently removes access and ends all sessions. The username stays reserved, and attendance and audit history are preserved.'
           : 'This ends existing sessions and prevents future sign-in until reactivated.'}</p>
     </ActionForm>}
     <Result state={admins}>{data => data.items.length ? <>
@@ -92,6 +102,7 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
               {admin.active ? 'Deactivate' : 'Reactivate'}
             </button>
             <button className="secondary" onClick={() => open('Reset password', admin)}>Reset password</button>
+            <button className="secondary caution" onClick={() => open('Delete account', admin)}>Delete</button>
           </div></td>
         </tr>} />
       <div className="pagination">
@@ -101,6 +112,6 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
           <button className="secondary" disabled={data.page * data.pageSize >= data.total} onClick={() => setPage(data.page + 1)}>Next</button>
         </div>
       </div>
-    </> : <p className="directory-empty" role="status">No outlet admins in this scope yet.</p>}</Result>
+    </> : <p className="directory-empty" role="status">No outlet admins in this scope yet. {data.total === 0 && '0 outlet admins.'}</p>}</Result>
   </section>;
 }

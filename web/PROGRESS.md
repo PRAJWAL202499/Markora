@@ -76,3 +76,9 @@
 
 - Super admins can set the organization-wide kiosk QR refresh interval from 5 to 30 seconds in Settings. The form updates only qrIntervalSeconds through the existing settings API.
 - Production build and browser checks passed. Verified range validation, persistence across reload, unchanged late allowance, super-admin-only access, and an 8-second interval returned to a paired kiosk by the real API on disposable PostgreSQL.
+
+### Outlet-admin deletion
+
+- Added a super-admin Delete action with explicit confirmation and the bodyless DELETE request from the backend handoff at 259ed0b. Refreshes the current filtered list and count, and returns to the last available page if deletion empties the current page.
+- Production build passed. Edge against upstream backend revision 259ed0b and disposable PostgreSQL with migration 013 verified cancel, rejected deletion leaving the row intact, successful soft deletion, and page 2 falling back to page 1 as the count dropped from 26 to 25.
+- Frontend only. No kiosk, contract, or database changes in this commit. Staging requires the backend deletion route to be deployed before the UI is released.
