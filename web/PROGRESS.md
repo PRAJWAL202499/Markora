@@ -101,3 +101,9 @@
 - Added sign-in recovery, link-based verification and password reset, and verification resend under super-admin Settings. Email-link tokens are removed from the address bar before any API request and remain only in memory while the form is open.
 - Web production build and Edge against the real local API and disposable PostgreSQL passed with simulated Brevo responses. Covered registration email, resend, link reuse rejection, URL cleanup, generic recovery for unknown details, password validation, reset and fresh sign-in.
 - Live email delivery remains to verify. The client accepts /verify-email and /reset-password when the static site rewrites them to index.html, or the same-origin root with ?auth=verify-email and ?auth=reset-password. Dropbox App Console and scheduler setup remain deferred.
+
+### B5 staging verification
+
+- Deployed frontend 74417f7 to Render staging. Added exact rewrites for /verify-email, /reset-password and /settings, and confirmed those routes and /kiosk return the deployed app. The existing same-origin API rewrite still works.
+- Re-ran production build and both disposable-data browser suites. Live Brevo delivery also passed on staging with a separate test organization. The tester confirmed email verification, password reset and fresh sign-in.
+- Next: configure the Dropbox developer app, same-origin OAuth callback, server-side credentials and authenticated export scheduler. Live Dropbox upload acceptance is pending.
