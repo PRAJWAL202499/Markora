@@ -39,7 +39,7 @@ export function AccountForm({ mode, role, onDone }) {
     <>
       <header>
         <h1 id="page-title">{register ? 'Register organization' : 'Change password'}</h1>
-        <p>{register ? 'Create your organization and its first administrator account.' : 'Choose a new password before opening your workspace.'}</p>
+        <p>{register ? 'Create your organization and its first super-admin account.' : 'Choose a new password to continue.'}</p>
       </header>
       <form onSubmit={submit} aria-busy={busy}>
         {register ? <>
@@ -115,7 +115,7 @@ export function EmployeeDirectory({ outlets = [], onManage, canDelete, version }
       </form>
       {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load({ ...query })}>Retry</button></div>
         : !result ? <p role="status">Loading employees…</p>
-        : !result.items.length ? <p className="directory-empty" role="status">{query.search ? 'No employees match your search.' : 'No employees in your scope yet.'}</p>
+        : !result.items.length ? <p className="directory-empty" role="status">{query.search ? 'No employees match your search.' : 'No employees match the selected outlet.'}</p>
         : <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Employee directory">
             <table className="employee-table" role="table">

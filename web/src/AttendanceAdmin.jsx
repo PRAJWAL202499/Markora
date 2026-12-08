@@ -6,10 +6,19 @@ const outcomes = {
   PRESENT: 'Present',
   HALF_DAY: 'Half day',
   ABSENT: 'Absent',
-  HOLIDAY_WORKED: 'Holiday worked',
+  HOLIDAY_WORKED: 'Worked on a holiday',
 };
 
-export const readable = value => value ? (outcomes[value] ?? value.toLowerCase().replaceAll('_', ' ')) : '—';
+const statusLabels = {
+  NOT_STARTED: 'Not started', CHECKED_IN: 'Checked in', INCOMPLETE: 'Incomplete',
+  EARLY_OUT: 'Early checkout', EARLY_OUT_PENDING: 'Early checkout pending review',
+  MISSING_OUT: 'Missing checkout', HOLIDAY: 'Holiday', HOLIDAY_WORK: 'Holiday attendance review',
+  HOLIDAY_WORK_PENDING: 'Holiday attendance pending review', DEVICE_APPROVAL: 'Device approval',
+  EXPORT_FAILURE: 'Export failed', WEEKLY: 'Weekly', MONTHLY: 'Monthly',
+  QUEUED: 'Queued', FAILED: 'Failed', SUCCEEDED: 'Succeeded',
+};
+
+export const readable = value => outcomes[value] ?? statusLabels[value] ?? '—';
 export const indiaDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const punchTime = (value, timezone) => value ? new Date(value).toLocaleString('en-IN', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: timezone,
@@ -36,8 +45,8 @@ export function PageResults({ state, empty, setPage, children }) {
 
 function OutcomeFields({ holiday }) {
   return <>
-    <Field label="Attendance outcome"><select name="status" required defaultValue="">
-      <option value="">Choose outcome</option>
+    <Field label="Attendance status"><select name="status" required defaultValue="">
+      <option value="">Choose a status</option>
       {Object.entries(outcomes).filter(([status]) => holiday === undefined || (status === 'HOLIDAY_WORKED') === holiday)
         .map(([status, label]) => <option value={status} key={status}>{label}</option>)}
     </select></Field>
@@ -166,13 +175,13 @@ export function AttendanceRecords({ outlets, version, changed, reviews }) {
       }</Result> : <Correction key={editor.id ?? 'new'} target={editor} employees={employees} close={close} changed={changed} />)}
     {audit && <section className="manage-panel" aria-label="Correction history">
       <div className="manage-heading"><h3>Correction history · {audit.workDate}</h3><button className="secondary" onClick={() => setAudit(null)}>Close history</button></div>
-      <PageResults state={auditData} empty="No manual corrections on this date." setPage={setAuditPage}>{items =>
+      <PageResults state={auditData} empty="No corrections have been recorded for this date." setPage={setAuditPage}>{items =>
         <DataTable label="Correction history entries" columns={['Changed at (IST)', 'Before (UTC)', 'After (UTC)', 'Reason']} rows={items}
           row={item => <tr key={item.id}><td>{punchTime(item.createdAt, 'Asia/Kolkata')}</td><td><AuditSnapshot record={item.before} /></td>
             <td><AuditSnapshot record={item.after} /></td><td>{item.reason}</td></tr>} />
       }</PageResults>
     </section>}
-    <PageResults state={records} empty={reviews ? 'No reviews match this view.' : 'No attendance records match this view.'} setPage={setPage}>{items =>
+    <PageResults state={records} empty={reviews ? 'No reviews match these filters.' : 'No attendance records match these filters.'} setPage={setPage}>{items =>
       <DataTable label={reviews ? 'Attendance reviews' : 'Attendance records'}
         columns={reviews ? ['Employee', 'Outlet', 'Work date', 'Review', 'Actions']
           : ['Employee', 'Outlet', 'Work date', 'Check-in', 'Check-out', 'Status', 'Actions']}
@@ -191,7 +200,7 @@ export function AttendanceRecords({ outlets, version, changed, reviews }) {
                 close();
                 setAuditPage(1);
                 setAudit(item);
-              }}>History</button>}
+              }}>View history</button>}
             </div></td>
           </tr>;
         }} />
@@ -257,11 +266,11 @@ export function BulkAttendance({ outlets, version, changed }) {
           setPreview(null);
           changed('Bulk attendance processed.');
         }}>
-        <p>Apply this outcome to the eligible employees shown above. Existing punch times will be preserved.</p>
+        <p>Apply this status to the eligible employees listed above. Existing check-in and check-out times will stay the same.</p>
       </ActionForm>}
     </section>}
-    {result && <section className="manage-panel" aria-label="Bulk result">
-      <h3>Bulk result</h3><p>{result.updatedCount} updated · {result.failed.length} failed</p>
+    {result && <section className="manage-panel" aria-label="Bulk update results">
+      <h3>Bulk update results</h3><p>{result.updatedCount} updated · {result.failed.length} failed</p>
       <Failures items={result.failed} names={result.names} />
     </section>}
   </section>;

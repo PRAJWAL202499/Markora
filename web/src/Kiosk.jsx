@@ -45,7 +45,7 @@ export function KioskAdmin({ outlets, changed }) {
         <Field name="name" label="Kiosk name" maxLength={120} />
       </>}
     </ActionForm>}
-    <Result state={list} empty="No kiosks in this scope.">{items => <DataTable label="QR kiosks"
+    <Result state={list} empty="No kiosks match the selected outlet.">{items => <DataTable label="QR kiosks"
       columns={['Kiosk', 'Outlet', 'Status', 'Action']} rows={items} row={kiosk => <tr key={kiosk.kioskId}>
         <td>{kiosk.name}</td><td>{outlets.find(outlet => outlet.id === kiosk.outletId)?.name ?? '—'}</td>
         <td>{!kiosk.active ? 'Revoked' : kiosk.paired ? 'Paired' : 'Awaiting pairing'}</td>

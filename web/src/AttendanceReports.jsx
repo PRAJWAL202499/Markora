@@ -4,8 +4,8 @@ import { ActionForm, DataTable, Field, Options, saveDownload, useData } from './
 import { indiaDate, PageResults, queryPath, readable } from './AttendanceAdmin.jsx';
 
 const reportColumns = [
-  ['Scheduled', 'scheduledDays'], ['Full', 'fullDays'], ['Half', 'halfDays'],
-  ['Absent', 'absentDays'], ['Off', 'offDays'], ['Holiday worked', 'holidayWorkedDays'],
+  ['Scheduled', 'scheduledDays'], ['Full days', 'fullDays'], ['Half days', 'halfDays'],
+  ['Absent', 'absentDays'], ['Off', 'offDays'], ['Holidays worked', 'holidayWorkedDays'],
   ['Pending', 'pendingDays'], ['Credit', 'totalCredit'],
 ];
 
@@ -64,7 +64,7 @@ export function AttendanceReports({ outlets, version }) {
       </>}
       <Field label="Format"><select name="format"><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option></select></Field>
     </ActionForm>}
-    {month ? <PageResults state={reports} empty="No report rows match these filters." setPage={setPage}>{items =>
+    {month ? <PageResults state={reports} empty="No attendance results match these filters." setPage={setPage}>{items =>
       <DataTable label="Monthly attendance" columns={['Employee', 'Outlet', ...reportColumns.map(([label]) => label)]} rows={items}
         row={row => <tr key={row.employeeId}>
           <td>{row.fullName}<small className="report-code">{row.employeeCode}</small></td><td>{names.get(row.outletId) ?? '—'}</td>

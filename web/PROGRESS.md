@@ -107,3 +107,8 @@
 - Deployed frontend 74417f7 to Render staging. Added exact rewrites for /verify-email, /reset-password and /settings, and confirmed those routes and /kiosk return the deployed app. The existing same-origin API rewrite still works.
 - Re-ran production build and both disposable-data browser suites. Live Brevo delivery also passed on staging with a separate test organization. The tester confirmed email verification, password reset and fresh sign-in.
 - Next: configure the Dropbox developer app, same-origin OAuth callback, server-side credentials and authenticated export scheduler. Live Dropbox upload acceptance is pending.
+
+### Dashboard copy and action review
+
+- Refined attendance status labels, employee import instructions, report headings, empty states and confirmation messages. API values and action handlers are unchanged.
+- Production build and browser checks passed for employee creation, editing, import, deactivation, reactivation, password reset, deletion, search, filtering, pagination and retry. Also exercised recovery, outlet/shift management, device actions, kiosk pairing, attendance reviews, bulk marking, reports, notifications and export retry against disposable databases.

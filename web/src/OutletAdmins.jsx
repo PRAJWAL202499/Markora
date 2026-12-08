@@ -50,7 +50,7 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
     </div>
     {credentials && <section className="manage-panel" aria-label="Outlet admin sign-in details">
       <h3>Sign-in details</h3>
-      <p>Share these privately. The administrator must change the temporary password at first sign-in.</p>
+      <p>Share these sign-in details privately. The administrator must change the temporary password at first sign-in.</p>
       <dl>
         <dt>Organization code</dt><dd>{organizationCode}</dd>
         <dt>Username</dt><dd>{credentials.username}</dd>
@@ -112,6 +112,6 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
           <button className="secondary" disabled={data.page * data.pageSize >= data.total} onClick={() => setPage(data.page + 1)}>Next</button>
         </div>
       </div>
-    </> : <p className="directory-empty" role="status">No outlet admins in this scope yet. {data.total === 0 && '0 outlet admins.'}</p>}</Result>
+    </> : <p className="directory-empty" role="status">No outlet admins match the selected outlet.</p>}</Result>
   </section>;
 }

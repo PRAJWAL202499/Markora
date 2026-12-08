@@ -231,5 +231,4 @@
   border-radius: var(--control-radius);
 }
 .admin .attendance-empty { color: var(--subtle); }
-.admin .attendance-state { text-transform: capitalize; }
 .admin .report-code { display: block; color: var(--subtle); font-weight: 400; }

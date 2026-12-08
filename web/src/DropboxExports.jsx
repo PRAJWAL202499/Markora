@@ -47,7 +47,7 @@ export function DropboxSettings({ settings, callback }) {
       setNotice('Dropbox disconnected.');
       refresh(value => value + 1);
     }}>
-      <p>Scheduled uploads pause. Files already in Dropbox stay there.</p>
+      <p>Disconnecting pauses scheduled uploads. Existing files stay in Dropbox.</p>
     </ActionForm>}
     <ActionForm title="Weekly export schedule" submit="Save weekly schedule" onSubmit={async form => {
       const updated = await apiRequest('settings', { method: 'PATCH', body: {
@@ -120,6 +120,6 @@ export function ExportHistory({ relatedId, clearRelated }) {
     {relatedId ? <Result state={jobs}>{items => {
       const job = items.find(item => item.id === relatedId);
       return job ? table([job]) : <p role="status">This export is unavailable.</p>;
-    }}</Result> : <PageResults state={jobs} setPage={setPage} empty="No exports match this view.">{table}</PageResults>}
+    }}</Result> : <PageResults state={jobs} setPage={setPage} empty="No exports match these filters.">{table}</PageResults>}
   </section>;
 }

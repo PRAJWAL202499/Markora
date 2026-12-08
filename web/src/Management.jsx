@@ -243,7 +243,7 @@ function EmployeeManagement({ outlets, owner, version, changed }) {
         submit={editor.mode === 'create' ? 'Create employee' : editor.mode} onCancel={close} onSubmit={async form => {
           const body = Object.fromEntries(form);
           if (editor.mode === 'create') {
-            if (!outletId || !body.shiftId) throw { status: 400, message: 'Choose an outlet and shift first.' };
+            if (!outletId || !body.shiftId) throw { status: 400, message: 'Select an outlet and a shift.' };
             body.outletId = outletId;
             const data = await apiRequest('employees', { body: { ...body, requestId: requestId(body) } });
             setCredentials({ username: data.employee.username, password: data.temporaryPassword });
@@ -281,7 +281,7 @@ function EmployeeManagement({ outlets, owner, version, changed }) {
         {editor.mode === 'Deactivate' && <Field name="reason" label="Reason for deactivation" maxLength={500} />}
         {editor.mode === 'Reset password' && <p>This replaces the employee’s current password and ends their sessions.</p>}
         {editor.mode === 'Reactivate' && <p>Restore access for this employee?</p>}
-        {editor.mode === 'Delete employee' && <p>This ends the employee’s sessions and revokes device access. Their attendance, reports and audit history are preserved.</p>}
+        {editor.mode === 'Delete employee' && <p>This ends the employee’s sessions and revokes device access. Their past attendance remains in reports and audit history.</p>}
       </ActionForm>)}
     <EmployeeDirectory version={version} canDelete={owner} outlets={outlets} onManage={(mode, item) => open({ mode, item })} />
   </>;
@@ -291,13 +291,14 @@ function ImportEmployees({ outlets, outletId, setOutlet, changed, close }) {
   const [preview, setPreview] = useState(null);
   const requestId = useRequestId();
   return !preview ? <ActionForm title="Import employees" submit="Preview file" onCancel={close} onSubmit={async form => {
-    if (!outletId || !form.get('shiftId')) throw { status: 400, message: 'Choose an outlet and shift first.' };
+    if (!outletId || !form.get('shiftId')) throw { status: 400, message: 'Select an outlet and a shift.' };
     if (form.get('file').size > 2 * 1024 * 1024) throw { status: 400, message: 'Choose a file no larger than 2 MB.' };
     form.set('outletId', outletId);
     setPreview(await apiRequest('employees/import/preview', { body: form }));
   }}>
     <AssignmentFields outlets={outlets} outletId={outletId} setOutlet={setOutlet} />
-    <Field name="file" label="Names-only CSV or XLSX" type="file" accept=".csv,.xlsx" />
+    <Field name="file" label="Employee names file (CSV or Excel)" type="file" accept=".csv,.xlsx" />
+    <p className="help">Use a file with one column named Full Name. Download a template below to get started.</p>
     <div className="actions">
       <a href={templateUrl('csv')} download>CSV template</a>
       <a href={templateUrl('xlsx')} download>Excel template</a>
@@ -309,13 +310,13 @@ function ImportEmployees({ outlets, outletId, setOutlet, changed, close }) {
       body: { ...body, requestId: requestId(body) }, file: true, signal: AbortSignal.timeout(180000),
     });
     saveDownload(file, 'Employee_Credentials.xlsx');
-    changed(`${preview.validCount} employee(s) created. Save the credential file securely.`);
+    changed(`${preview.validCount === 1 ? '1 employee was' : preview.validCount + ' employees were'} added. Store the credentials file securely.`);
     close();
   }}>
-    <p>{preview.validCount} valid · {preview.invalidCount} invalid. Only valid rows will be created.</p>
+    <p>{preview.validCount} valid · {preview.invalidCount} invalid. Markora will create accounts from the valid rows only.</p>
     <DataTable label="Employee import preview" columns={['Row', 'Name', 'Result']} rows={preview.rows} row={row =>
       <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.fullName || '—'}</td><td>{row.error || row.warning || 'Ready'}</td></tr>} />
-    {preview.validCount > 0 && <label><input type="checkbox" name="acknowledged" required /> I reviewed the preview and will save the one-time credential download.</label>}
+    {preview.validCount > 0 && <label><input type="checkbox" name="acknowledged" required /> I’ve reviewed the preview and will save the credentials securely.</label>}
   </ActionForm>;
 }
 
