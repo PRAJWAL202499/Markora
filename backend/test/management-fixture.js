@@ -30,9 +30,8 @@ export async function managementFixture(t, appOptions) {
   }
 
   async function organization() {
-    const code = randomUUID();
-    const { rows: [{ id }] } = await pool.query(
-      "INSERT INTO markora.organizations (code, name) VALUES ($1, 'Fixture') RETURNING id", [code],
+    const { rows: [{ id, code }] } = await pool.query(
+      "INSERT INTO markora.organizations (name) VALUES ('Fixture') RETURNING id, code",
     );
     return { id, code, owner: await session(id, 'SUPER_ADMIN', null, 'owner') };
   }

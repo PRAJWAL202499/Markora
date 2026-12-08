@@ -92,6 +92,7 @@ test('registration isolates organizations and verifies email exactly once using 
   control.deliveryStatus = 503;
   const b = await register({ organizationName: a.name, email: 'other@example.test' });
   control.deliveryStatus = 201;
+  for (const { organizationCode } of [a, b]) assert.match(organizationCode, /^[0-9]{6}$/);
   assert.notEqual(b.organizationCode, a.organizationCode);
   assert.notEqual(b.userId, a.userId);
   const wrongOrg = await login(b.organizationCode, 'owner', a.password);
@@ -132,6 +133,22 @@ test('registration isolates organizations and verifies email exactly once using 
   assert.equal((await request('/resend-verification', { bearer })).status, 200);
   assert.equal(deliveries.at(-1).email, b.email);
   assert.equal((await request('/verify-email', { body: { token: deliveries.at(-1).token } })).status, 200);
+});
+
+test('concurrent registrations allocate unique string codes and login preserves leading zeros', async (t) => {
+  const { register, login } = await start(t);
+  const organizations = await Promise.all([register(), register()]);
+  assert.notEqual(organizations[0].organizationCode, organizations[1].organizationCode);
+  for (const { organizationCode, password } of organizations) {
+    assert.match(organizationCode, /^0[0-9]{5}$/);
+    const signedIn = await login(organizationCode, 'owner', password);
+    assert.equal(signedIn.data.user.organizationCode, organizationCode);
+  }
+  const { organizationCode, password } = organizations[0];
+  const malformed = await login(Number(organizationCode), 'owner', password);
+  assert.equal(malformed.status, 400);
+  assert.ok(malformed.error.fields.organizationCode);
+  assert.equal((await login(organizationCode.slice(1), 'owner', password)).status, 401);
 });
 
 test('web and mobile sessions use distinct transports, expire, and enforce CSRF on cookie writes', async (t) => {
@@ -309,14 +326,14 @@ test('development seed is repeatable and includes duplicate usernames and overni
     JOIN markora.users u ON u.organization_id = o.id AND u.outlet_id = out.id
     JOIN markora.shifts s ON s.organization_id = o.id AND s.outlet_id = out.id
     JOIN markora.shift_versions sv ON sv.organization_id = o.id AND sv.shift_id = s.id
-    WHERE o.code IN ('demo-north', 'demo-south') GROUP BY o.code ORDER BY o.code`);
+    WHERE o.code IN ('999998', '999999') GROUP BY o.code ORDER BY o.code`);
   assert.deepEqual(rows, [
-    { code: 'demo-north', outlets: 2, admins: 1, overnight: true },
-    { code: 'demo-south', outlets: 1, admins: 1, overnight: false },
+    { code: '999998', outlets: 2, admins: 1, overnight: true },
+    { code: '999999', outlets: 1, admins: 1, overnight: false },
   ]);
   if (created.length) {
     const { login } = await start(t);
-    assert.equal((await login('demo-north', 'admin', password)).data.user.role, 'OUTLET_ADMIN');
-    assert.equal((await login('demo-south', 'employee', password)).data.mustChangePassword, true);
+    assert.equal((await login('999998', 'admin', password)).data.user.role, 'OUTLET_ADMIN');
+    assert.equal((await login('999999', 'employee', password)).data.mustChangePassword, true);
   }
 });

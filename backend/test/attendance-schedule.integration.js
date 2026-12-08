@@ -18,7 +18,7 @@ test('attendance resolves effective local schedules and checks employee, outlet 
     const employeeId = randomUUID();
     const shiftId = randomUUID();
     const userId = randomUUID();
-    await db.query("INSERT INTO markora.organizations (id, code, name) VALUES ($1, $1::uuid::text, 'Schedule test')", [organizationId]);
+    await db.query("INSERT INTO markora.organizations (id, name) VALUES ($1, 'Schedule test')", [organizationId]);
     await db.query('INSERT INTO markora.organization_settings (organization_id, late_allowance_minutes) VALUES ($1, 120)', [organizationId]);
     await db.query("INSERT INTO markora.outlets (id, organization_id, name) VALUES ($1, $2, 'Night outlet')", [outletId, organizationId]);
     await db.query(`INSERT INTO markora.outlet_schedules

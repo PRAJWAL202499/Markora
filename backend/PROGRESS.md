@@ -2,6 +2,12 @@
 
 Branch `prajwal`. Automatic attendance deletion stays disabled.
 
+## Numeric organization codes
+
+- Registration generates globally unique six-digit text codes. Existing codes keep working for sign-in and recovery. Migration 015 validates new and changed codes without rewriting existing rows.
+- `node --test test/auth.integration.js test/schema.integration.js test/attendance-schedule.integration.js` passed 11/11 on fresh disposable PostgreSQL 18.7. A separate upgrade check from 013 preserved fixture codes and legacy login, skipped an occupied numeric code and confirmed migration reruns are idempotent.
+- Changed migration 015, registration and development seed, integration tests and fixtures, and API, context, database and demo docs. Next is employee password validation and the full regression suite before the hosted rollout.
+
 ## Employee soft deletion
 
 - Added `DELETE /api/v1/employees/:id` for the organization's super admin. Reuses dated employment periods and the session trigger, revokes pending and approved devices, and preserves attendance, monthly reports and audit records. Employee editing and outlet-admin deletion use the existing endpoints.

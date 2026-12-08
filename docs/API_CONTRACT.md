@@ -6,7 +6,7 @@ Web HTTP-only secure cookie, CSRF protection on writes; mobile Bearer token stor
 
 | Method/path | Input | Success data |
 |---|---|---|
-| POST /auth/register | organizationName, username, password, email, lateAllowanceMinutes | organizationCode, userId; create tenant + super admin atomically; send verification |
+| POST /auth/register | organizationName, username, password, email, lateAllowanceMinutes | `201` with `{ "data": { "organizationCode": "000042", "userId": "u1" } }`; create tenant and super admin atomically and send verification |
 | POST /auth/login | organizationCode, username, password, client: web/mobile | user, mustChangePassword; mobile accessToken, expiresAt; web cookie |
 | GET /auth/me | — | user |
 | POST /auth/logout | — | ok:true |
@@ -16,7 +16,9 @@ Web HTTP-only secure cookie, CSRF protection on writes; mobile Bearer token stor
 | POST /auth/verify-email | token | ok:true |
 | POST /auth/resend-verification | — | ok:true (super admin, rate limited) |
 
-Example user: `{ "id":"u1","organizationCode":"farm01","role":"OUTLET_ADMIN","outletId":"o1","username":"admin1","mustChangePassword":false }`. Super admin outletId null. Verify recovery email with hashed expiring one-use token; reset token 15 minutes. Never expose whether email exists. Brevo API server-side.
+Registration generates a globally unique six-digit organization code. Store and send it as a string in sign-in and password recovery, including leading zeros. New codes contain only ASCII digits and have a maximum length of six. Existing organizations keep their codes and can continue to use them case-insensitively. Sign-in and recovery trim surrounding whitespace. A non-string code or one outside the supported legacy character format returns `400 INVALID_INPUT` with `error.fields.organizationCode`. Unknown codes of supported syntax return the usual `401 INVALID_CREDENTIALS` at sign-in and the generic recovery success response. Registration returns `503 SERVICE_UNAVAILABLE` if the numeric allocation is exhausted.
+
+Example user: `{ "id":"u1","organizationCode":"000042","role":"OUTLET_ADMIN","outletId":"o1","username":"admin1","mustChangePassword":false }`. Super admin outletId null. Verify recovery email with hashed expiring one-use token; reset token 15 minutes. Never expose whether email exists. Brevo API server-side.
 
 Outlet admins use the existing web sign-in with `client: "web"`, their organization code, username and password. If login returns `mustChangePassword: true`, send them to `POST /auth/change-password` before opening the dashboard. A successful change ends the current session and requires sign-in with the new password.
 

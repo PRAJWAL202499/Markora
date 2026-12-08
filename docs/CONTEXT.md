@@ -4,3 +4,5 @@ Roles: organization super admin (own org), outlet admin (assigned outlet), emplo
 See API_CONTRACT and DATABASE for the shared interfaces. Both owners approved the [A5 design](A5_TECHNICAL_PROPOSAL.md), including the HTTPS scheduler and monthly export timing. Deployment scheduling still needs live verification on the chosen service. Safe archive purge and historical restore remain unresolved. Automatic attendance deletion stays disabled.
 
 Super admins can soft-delete employees and outlet admins in their organization. Employee deletion revokes device access and ends eligibility for scheduled absences after the outlet-local deletion date. Historical attendance, reports and audit remain available. Use deactivation for accounts that may be restored. Employee edits preserve generated employee IDs and dated assignment history.
+
+Registration issues globally unique six-digit organization codes as strings with leading zeros. Existing organization codes are preserved and continue to work for sign-in and recovery.

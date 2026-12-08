@@ -21,8 +21,10 @@ The auth router supports `POST /auth/register`, `POST /auth/login`, `GET /auth/m
 
 | Organization code | Super admin | Outlet admins | Employees |
 | --- | --- | --- | --- |
-| `demo-north` | `owner` | `admin`, `nightadmin` | `employee`, `nightemployee` |
-| `demo-south` | `owner` | `admin` | `employee` |
+| `999998` | `owner` | `admin`, `nightadmin` | `employee`, `nightemployee` |
+| `999999` | `owner` | `admin` | `employee` |
+
+Existing demo organizations keep their `demo-north` and `demo-south` codes.
 
 The seeds start with `SEED_PASSWORD`. Employee accounts require a password change before accessing `/auth/me` or future protected routes. Changing a password revokes all sessions for that account. Rerunning the seed preserves existing accounts and passwords.
 
