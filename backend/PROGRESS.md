@@ -1,24 +1,30 @@
 # Backend progress
 
-Branch `prajwal`. Automatic attendance deletion stays disabled.
+Branch `prajwal`. Hosted Supabase is at migration 015. Automatic attendance deletion stays disabled.
+
+## Hosted rollout and frontend handoff
+
+- The existing migration runner applied `014_employee_soft_delete.sql` and `015_numeric_organization_codes.sql` over verified TLS 1.3. Read-only checks confirmed both migration records, the deletion constraint, the session and code triggers, the text code default and uniqueness. The existing organization code snapshot matched before and after. No hosted application rows were written during the rollout.
+- A separate local HTTP smoke test passed for changing an employee's name, assigned shift and individual hours while retaining the employee code and historical assignment.
+- The API revision awaits deployment. Coordinate registration with the updated API because older revisions submit alphabetic codes that migration 015 rejects. The [API contract](../docs/API_CONTRACT.md) has the exact requests and responses for frontend integration. Rollout notes changed in `backend/README.md` and this log.
 
 ## Employee passwords
 
 - Employees can choose 10–128 characters on first login and subsequent password changes. The existing admin policy, temporary-password generator, scrypt format and parameters stay in use.
 - `node --test test/auth.integration.js test/employees.integration.js test/outlet-admins.integration.js` passed 14/14. Full regression passed with `npm.cmd test` (7/7) and `npm.cmd run test:integration` (41/41) on separate disposable PostgreSQL 18.7 databases. Integration tests mocked Brevo and Dropbox.
-- Changed `src/auth.js`, `src/passwords.js`, the auth integration tests and the API and context docs. Next is hosted rollout of migrations 014 and 015.
+- Changed `src/auth.js`, `src/passwords.js`, the auth integration tests and the API and context docs.
 
 ## Numeric organization codes
 
 - Registration generates globally unique six-digit text codes. Existing codes keep working for sign-in and recovery. Migration 015 validates new and changed codes without rewriting existing rows.
 - `node --test test/auth.integration.js test/schema.integration.js test/attendance-schedule.integration.js` passed 11/11 on fresh disposable PostgreSQL 18.7. A separate upgrade check from 013 preserved fixture codes and legacy login, skipped an occupied numeric code and confirmed migration reruns are idempotent.
-- Changed migration 015, registration and development seed, integration tests and fixtures, and API, context, database and demo docs. Next is employee password validation and the full regression suite before the hosted rollout.
+- Changed migration 015, registration and development seed, integration tests and fixtures, and API, context, database and demo docs.
 
 ## Employee soft deletion
 
 - Added `DELETE /api/v1/employees/:id` for the organization's super admin. Reuses dated employment periods and the session trigger, revokes pending and approved devices, and preserves attendance, monthly reports and audit records. Employee editing and outlet-admin deletion use the existing endpoints.
 - `node --test test/employees.integration.js test/outlet-admins.integration.js test/devices.integration.js test/attendance-reports.integration.js` passed 10/10 on disposable PostgreSQL 18.7.
-- Changed migration 014, `src/employees.js`, `src/devices.js`, the employee integration tests and the shared API, context and database docs. Next is numeric organization codes, then the remaining tests and hosted migration rollout.
+- Changed migration 014, `src/employees.js`, `src/devices.js`, the employee integration tests and the shared API, context and database docs.
 
 ## Outlet-admin soft deletion
 
