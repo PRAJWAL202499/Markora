@@ -10,7 +10,7 @@ export function requireMobile(req, _res, next) {
 // Match the employee management lock order so punches, enrollment and account changes serialize.
 export async function lockEmployeeSession(db, { user, digest }) {
   const { rows: [employee] } = await db.query(`
-    SELECT e.id, e.organization_id, e.outlet_id, o.timezone, u.active, u.must_change_password
+    SELECT e.full_name, e.employee_code, o.name AS outlet_name, e.id, e.organization_id, e.outlet_id, o.timezone, u.active, u.must_change_password
     FROM markora.employees e
     JOIN markora.users u ON (u.organization_id, u.id, u.outlet_id) = (e.organization_id, e.user_id, e.outlet_id)
     JOIN markora.outlets o ON (o.organization_id, o.id) = (e.organization_id, e.outlet_id)
