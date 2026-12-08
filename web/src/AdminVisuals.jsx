@@ -13,6 +13,7 @@ const paths = {
   'Bulk attendance': 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1',
   Reports: 'M4 3v17h17 M8 16v-4 M13 16V8 M18 16V5',
   Notifications: 'M18 8a6 6 0 0 0-12 0c0 6-2 7-2 8h16c0-1-2-2-2-8 M10 20a2 2 0 0 0 4 0',
+  Exports: 'M6 3h8l4 4v14H6z M14 3v5h4 M12 11v7 M9 15l3 3 3-3',
   plus: 'M12 5v14 M5 12h14',
   upload: 'M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M15 15l6 6',

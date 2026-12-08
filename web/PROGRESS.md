@@ -89,3 +89,9 @@
 - Web and Android enforce the employee password range of 10–128 Unicode code points. Android also offers Change password after sign-in, and successful changes return to sign-in. Admin password rules are unchanged.
 - Web production build, Flutter analyze, widget test and staging debug APK build passed. Edge against backend c4dcc74 and disposable PostgreSQL verified numeric and legacy login, outlet-admin edit and role gating, the 9/10-code-point password boundary, fresh sign-in, deletion confirmation, preserved search and immediate session revocation.
 - No backend, contract, schema or kiosk edits. Staging needs a compatible backend deployment before this client update is released. The upstream backend tip also includes the separate outlet kiosk change.
+
+## B5 integration
+
+- Dropbox first pass on feature/b5-integrations. Super-admin Settings displays connection state, weekly schedule in IST and last/next run. Exports provides status filters, history and retry. Failure notifications open their related export.
+- Web production build and Edge checks against the deployed backend revision in a disposable database passed. Tested return from an unsuccessful callback, unconfigured service response, schedule persistence, notification-to-export navigation, retry to queued and outlet-admin visibility.
+- Live OAuth and scheduler acceptance await Dropbox credentials and configuration. Brevo recovery and email verification are the next client task. For staging, the same-origin frontend root can receive the Dropbox settings return query without adding a static route.

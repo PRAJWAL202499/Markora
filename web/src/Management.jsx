@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiRequest } from './auth.js';
 import { EmployeeDirectory } from './Workspace.jsx';
 import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, useRequestId } from './ManagementUi.jsx';
@@ -6,6 +6,7 @@ import { KioskAdmin, KioskDisplay } from './Kiosk.jsx';
 import { OutletAdmins } from './OutletAdmins.jsx';
 import { AttendanceRecords, BulkAttendance, queryPath } from './AttendanceAdmin.jsx';
 import { AttendanceReports, Notifications } from './AttendanceReports.jsx';
+import { DropboxSettings, ExportHistory } from './DropboxExports.jsx';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 
@@ -13,14 +14,22 @@ const tabs = ['Employees', 'Outlets', 'Shifts', 'Devices', 'Attendance', 'Review
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function Management({ user, sessionError }) {
-  const [tab, setTab] = useState('Employees');
+  const owner = user.role === 'SUPER_ADMIN';
+  const [dropboxCallback, setDropboxCallback] = useState(() => owner ? new URLSearchParams(location.search).get('dropbox') : null);
+  const [tab, setTab] = useState(() => owner && (dropboxCallback || location.pathname === '/settings') ? 'Settings' : 'Employees');
+  const [relatedExport, setRelatedExport] = useState(null);
   const [version, setVersion] = useState(0);
   const [outletVersion, setOutletVersion] = useState(0);
   const [notice, setNotice] = useState('');
   const [notificationPage, setNotificationPage] = useState(1);
   const outlets = useData('outlets', outletVersion, true);
   const notifications = useData(queryPath('notifications', {}, notificationPage), version);
-  const owner = user.role === 'SUPER_ADMIN';
+  useEffect(() => {
+    if (!dropboxCallback) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('dropbox');
+    history.replaceState(history.state, '', url);
+  }, [dropboxCallback]);
   function navigate(name) {
     setTab(name);
     setNotice('');
@@ -34,8 +43,8 @@ export function Management({ user, sessionError }) {
   return <div className="dashboard-layout">
     <nav className="manage-nav" aria-label="Workspace sections">
       <span className="nav-label">Workspace</span>
-      {[...tabs, ...(owner ? ['Outlet admins', 'Settings'] : ['Kiosk'])].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-        onClick={() => navigate(name)}><AdminIcon name={name} />{name}</button>)}
+      {[...tabs, ...(owner ? ['Outlet admins', 'Settings', 'Exports'] : ['Kiosk'])].map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
+        onClick={() => { setRelatedExport(null); if (name !== 'Settings') setDropboxCallback(null); navigate(name); }}><AdminIcon name={name} />{name}</button>)}
       <button type="button" aria-current={tab === 'Notifications' ? 'page' : undefined} onClick={() => {
         notifications.retry();
         navigate('Notifications');
@@ -48,8 +57,11 @@ export function Management({ user, sessionError }) {
     <main className="dashboard-content" aria-labelledby="page-title">
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    {tab === 'Notifications' ? <Notifications state={notifications} setPage={setNotificationPage} changed={changed} navigate={navigate} />
-    : tab === 'Settings' && owner ? <AttendanceSettings /> : <Result state={outlets}>{items => {
+    {tab === 'Notifications' ? <Notifications state={notifications} setPage={setNotificationPage} changed={changed} navigate={navigate}
+      openExport={owner ? id => { setRelatedExport(id); navigate('Exports'); } : undefined} />
+    : tab === 'Settings' && owner ? <AttendanceSettings dropboxCallback={dropboxCallback} />
+    : tab === 'Exports' && owner ? <ExportHistory key={relatedExport ?? 'all'} relatedId={relatedExport} clearRelated={() => setRelatedExport(null)} />
+    : <Result state={outlets}>{items => {
       const settings = { outlets: items, owner, version, changed };
       switch (tab) {
         case 'Outlets': return <OutletManagement {...settings} />;
@@ -68,7 +80,7 @@ export function Management({ user, sessionError }) {
   </div>;
 }
 
-function AttendanceSettings() {
+function AttendanceSettings({ dropboxCallback }) {
   const settings = useData('settings');
   const [savedAllowance, setSavedAllowance] = useState(null);
   const [savedInterval, setSavedInterval] = useState(null);
@@ -102,6 +114,7 @@ function AttendanceSettings() {
             type="number" min="5" max="30" step="1" defaultValue={savedInterval ?? data.qrIntervalSeconds} />
           <p className="help">Choose 5 to 30 seconds. All kiosks in this organization use the new interval the next time they fetch a QR.</p>
         </ActionForm>
+        <DropboxSettings settings={data} callback={dropboxCallback} />
       </>;
     }}</Result>
   </section>;

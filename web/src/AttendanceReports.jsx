@@ -74,7 +74,7 @@ export function AttendanceReports({ outlets, version }) {
   </section>;
 }
 
-export function Notifications({ state, setPage, changed, navigate }) {
+export function Notifications({ state, setPage, changed, navigate, openExport }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
   async function markRead(id) {
@@ -101,6 +101,8 @@ export function Notifications({ state, setPage, changed, navigate }) {
           {!item.readAt && <button className="secondary" disabled={Boolean(pending)} onClick={() => markRead(item.id)}>Mark as read</button>}
           {['EARLY_OUT', 'MISSING_OUT', 'DEVICE_APPROVAL'].includes(item.type) &&
             <button className="secondary" onClick={() => navigate('Reviews')}>Open reviews</button>}
+          {item.type === 'EXPORT_FAILURE' && openExport && <button className="secondary"
+            onClick={() => openExport(item.relatedId)}>Open export</button>}
         </div></td>
       </tr>} />
     }</PageResults>
