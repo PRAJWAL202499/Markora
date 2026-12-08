@@ -218,7 +218,13 @@ test('database roles and outlet membership govern access and password changes re
   assert.equal(me.error.code, 'PASSWORD_CHANGE_REQUIRED');
   const secondSession = (await login(b.organizationCode, 'alex', employee.password)).data.accessToken;
 
-  const newPassword = secret();
+  const employeePasswordError = { newPassword: 'Use 10–128 characters.' };
+  const shortChange = await request('/change-password', { bearer, body: {
+    currentPassword: employee.password, newPassword: '☀️'.repeat(4) + '!',
+  } });
+  assert.equal(shortChange.status, 400);
+  assert.deepEqual(shortChange.error.fields, employeePasswordError);
+  const newPassword = 'Change123!';
   const change = await request('/change-password', { bearer, body: {
     currentPassword: employee.password, newPassword, organizationCode: a.organizationCode, userId: admin.id,
   } });
@@ -231,6 +237,23 @@ test('database roles and outlet membership govern access and password changes re
   assert.equal(updated.data.mustChangePassword, false);
   assert.equal((await request('/resend-verification', { bearer: updated.data.accessToken })).status, 403);
   assert.equal((await request('/me', { method: 'GET', bearer: adminToken })).status, 200);
+
+  const changeAgain = (candidate) => request('/change-password', { bearer: updated.data.accessToken, body: {
+    currentPassword: newPassword, newPassword: candidate,
+  } });
+  assert.deepEqual((await changeAgain('TooShort!')).error.fields, employeePasswordError);
+  const longPassword = '🔑'.repeat(127) + 'B';
+  assert.deepEqual((await changeAgain(longPassword + 'C')).error.fields, employeePasswordError);
+  assert.deepEqual((await changeAgain(longPassword)).data, { ok: true });
+  assert.equal((await login(b.organizationCode, 'alex', newPassword)).status, 401);
+  assert.equal((await login(b.organizationCode, 'alex', longPassword.slice(0, -1) + 'C')).status, 401);
+  assert.equal((await login(b.organizationCode, 'alex', longPassword)).status, 200);
+
+  const adminChange = await request('/change-password', { bearer: adminToken, body: {
+    currentPassword: admin.password, newPassword,
+  } });
+  assert.equal(adminChange.status, 400);
+  assert.deepEqual(adminChange.error.fields, { newPassword: 'Use 15–128 characters.' });
 
   await pool.query('UPDATE markora.users SET active = false WHERE id = $1', [admin.id]);
   assert.equal((await request('/me', { method: 'GET', bearer: adminToken })).status, 401);

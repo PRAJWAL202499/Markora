@@ -2,6 +2,12 @@
 
 Branch `prajwal`. Automatic attendance deletion stays disabled.
 
+## Employee passwords
+
+- Employees can choose 10–128 characters on first login and subsequent password changes. The existing admin policy, temporary-password generator, scrypt format and parameters stay in use.
+- `node --test test/auth.integration.js test/employees.integration.js test/outlet-admins.integration.js` passed 14/14. Full regression passed with `npm.cmd test` (7/7) and `npm.cmd run test:integration` (41/41) on separate disposable PostgreSQL 18.7 databases. Integration tests mocked Brevo and Dropbox.
+- Changed `src/auth.js`, `src/passwords.js`, the auth integration tests and the API and context docs. Next is hosted rollout of migrations 014 and 015.
+
 ## Numeric organization codes
 
 - Registration generates globally unique six-digit text codes. Existing codes keep working for sign-in and recovery. Migration 015 validates new and changed codes without rewriting existing rows.

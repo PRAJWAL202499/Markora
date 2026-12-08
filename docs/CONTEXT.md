@@ -6,3 +6,5 @@ See API_CONTRACT and DATABASE for the shared interfaces. Both owners approved th
 Super admins can soft-delete employees and outlet admins in their organization. Employee deletion revokes device access and ends eligibility for scheduled absences after the outlet-local deletion date. Historical attendance, reports and audit remain available. Use deactivation for accounts that may be restored. Employee edits preserve generated employee IDs and dated assignment history.
 
 Registration issues globally unique six-digit organization codes as strings with leading zeros. Existing organization codes are preserved and continue to work for sign-in and recovery.
+
+Employees choose passwords of 10–128 characters on first login and later changes. Temporary passwords and stored scrypt hashes use the existing generation and security settings. Admin password policy stays at 15–128 characters.

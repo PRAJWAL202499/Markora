@@ -9,7 +9,8 @@ const dummyHash = `scrypt-v1:${'0'.repeat(32)}:${'0'.repeat(64)}`;
 export const validPasswordInput = (password) => typeof password === 'string'
   && password.length > 0 && password.length <= 256 && [...password].length <= 128;
 
-export const validNewPassword = (password) => validPasswordInput(password) && [...password].length >= 15;
+export const validNewPassword = (password, minimum = 15) =>
+  validPasswordInput(password) && [...password].length >= minimum;
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);

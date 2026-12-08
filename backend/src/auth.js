@@ -147,13 +147,14 @@ export function authRouter({ pool, webOrigin, sendVerification, sendRecovery }) 
 
   router.post('/change-password', signedIn, allowPasswordChange, limit(quarterHour, 12), async (req, res) => {
     const { currentPassword, newPassword } = req.body ?? {};
+    const { user, digest, transport } = req.auth;
+    const minimum = user.role === 'EMPLOYEE' ? 10 : 15;
     const fields = {};
     if (!validPasswordInput(currentPassword)) fields.currentPassword = 'Enter your current password.';
-    if (!validNewPassword(newPassword)) fields.newPassword = 'Use 15–128 characters.';
+    if (!validNewPassword(newPassword, minimum)) fields.newPassword = `Use ${minimum}–128 characters.`;
     else if (currentPassword === newPassword) fields.newPassword = 'Choose a different password.';
     if (Object.keys(fields).length) return invalid(res, fields);
 
-    const { user, digest, transport } = req.auth;
     const owner = [user.organization_id, user.id];
     const { rows: [current] } = await pool.query(`SELECT password_hash FROM markora.users
       WHERE organization_id = $1 AND id = $2 AND active`, owner);
