@@ -192,7 +192,7 @@ function AssignmentFields({ outlets, outletId, setOutlet, shiftId, existing }) {
   </>;
 }
 
-function EmployeeManagement({ outlets, version, changed }) {
+function EmployeeManagement({ outlets, owner, version, changed }) {
   const [editor, setEditor] = useState(null);
   const [outletId, setOutlet] = useState('');
   const [credentials, setCredentials] = useState(null);
@@ -243,6 +243,9 @@ function EmployeeManagement({ outlets, version, changed }) {
             if (!body.effectiveFrom || !['shiftId', 'startTimeOverride', 'endTimeOverride'].some(key => key in body)) delete body.effectiveFrom;
             await apiRequest(employee, { body, method: 'PATCH' });
             changed('Employee updated.');
+          } else if (editor.mode === 'Delete employee') {
+            await apiRequest(employee, { method: 'DELETE' });
+            changed('Employee deleted.');
           } else {
             const action = { Deactivate: 'deactivate', Reactivate: 'reactivate', 'Reset password': 'reset-password' }[editor.mode];
             const data = await apiRequest(`${employee}/${action}`, { body });
@@ -263,8 +266,9 @@ function EmployeeManagement({ outlets, version, changed }) {
         {editor.mode === 'Deactivate' && <Field name="reason" label="Reason for deactivation" maxLength={500} />}
         {editor.mode === 'Reset password' && <p>This replaces the employee’s current password and ends their sessions.</p>}
         {editor.mode === 'Reactivate' && <p>Restore access for this employee?</p>}
+        {editor.mode === 'Delete employee' && <p>This ends the employee’s sessions and revokes device access. Their attendance, reports and audit history are preserved.</p>}
       </ActionForm>)}
-    <EmployeeDirectory key={version} outlets={outlets} onManage={(mode, item) => open({ mode, item })} />
+    <EmployeeDirectory version={version} canDelete={owner} outlets={outlets} onManage={(mode, item) => open({ mode, item })} />
   </>;
 }
 

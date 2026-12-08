@@ -103,7 +103,7 @@ function SessionView({ user, onLogout, onPasswordChanged }) {
 
   if (user.mustChangePassword) return (
     <>
-      <AccountForm mode="password" onDone={onPasswordChanged} />
+      <AccountForm mode="password" role={user.role} onDone={onPasswordChanged} />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="text-action" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
     </>

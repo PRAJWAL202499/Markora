@@ -149,6 +149,8 @@ class _SignInPageState extends State<SignInPage> {
   bool _checking = true;
   bool _busy = false;
   bool _changeRequired = false;
+  bool _changingPassword = false;
+  bool get _showPasswordChange => _changeRequired || _changingPassword;
 
   @override
   void initState() {
@@ -191,7 +193,7 @@ class _SignInPageState extends State<SignInPage> {
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
     await _run(() async {
-      if (_changeRequired) {
+      if (_showPasswordChange) {
         await request(
           'auth/change-password',
           token: _token,
@@ -237,6 +239,7 @@ class _SignInPageState extends State<SignInPage> {
     _account = null;
     _employeeUserId = null;
     _changeRequired = false;
+    _changingPassword = false;
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -248,7 +251,7 @@ class _SignInPageState extends State<SignInPage> {
     try {
       await action();
     } on ApiException catch (error) {
-      _message = error.message;
+      _message = error.fields?['newPassword'] as String? ?? error.message;
     } catch (_) {
       _message = 'Could not complete the request. Try again.';
     } finally {
@@ -285,12 +288,22 @@ class _SignInPageState extends State<SignInPage> {
   Widget build(BuildContext context) {
     if (!_checking &&
         _token != null &&
-        !_changeRequired &&
+        !_showPasswordChange &&
         _employeeUserId != null) {
       return Scaffold(
         appBar: AppBar(
           title: const _MarkoraWordmark(employee: true),
           actions: [
+            IconButton(
+              tooltip: 'Change password',
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _changingPassword = true;
+                      _message = null;
+                    }),
+              icon: const Icon(Icons.lock_outline, color: _canvas),
+            ),
             TextButton(
               onPressed: _busy ? null : _signOut,
               style: TextButton.styleFrom(foregroundColor: _canvas),
@@ -330,7 +343,7 @@ class _SignInPageState extends State<SignInPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              _changeRequired
+                              _showPasswordChange
                                   ? 'Change password'
                                   : 'Employee sign in',
                               style: Theme.of(context).textTheme.headlineMedium
@@ -341,7 +354,7 @@ class _SignInPageState extends State<SignInPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              _changeRequired
+                              _showPasswordChange
                                   ? 'Choose a new password, then sign in again.'
                                   : 'Use the credentials your administrator gave you.',
                               style: Theme.of(
@@ -349,7 +362,7 @@ class _SignInPageState extends State<SignInPage> {
                               ).textTheme.bodyMedium?.copyWith(color: _muted),
                             ),
                             const SizedBox(height: 24),
-                            if (!_changeRequired) ...[
+                            if (!_showPasswordChange) ...[
                               _field(
                                 _organization,
                                 'Organization code',
@@ -364,28 +377,43 @@ class _SignInPageState extends State<SignInPage> {
                             ],
                             _field(
                               _password,
-                              _changeRequired ? 'Current password' : 'Password',
+                              _showPasswordChange
+                                  ? 'Current password'
+                                  : 'Password',
                               hint: AutofillHints.password,
                               secret: true,
                             ),
-                            if (_changeRequired)
+                            if (_showPasswordChange)
                               _field(
                                 _newPassword,
                                 'New password',
                                 hint: AutofillHints.newPassword,
                                 secret: true,
-                                minimum: 15,
+                                newPassword: true,
                               ),
                             FilledButton(
                               onPressed: _busy ? null : _submit,
                               child: Text(
                                 _busy
                                     ? 'Please wait…'
-                                    : _changeRequired
+                                    : _showPasswordChange
                                     ? 'Change password'
                                     : 'Sign in',
                               ),
                             ),
+                            if (_changingPassword)
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _changingPassword = false;
+                                        _password.clear();
+                                        _newPassword.clear();
+                                        _visiblePasswords.clear();
+                                        _message = null;
+                                      }),
+                                child: const Text('Cancel'),
+                              ),
                             if (_token != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
@@ -426,7 +454,7 @@ class _SignInPageState extends State<SignInPage> {
     String? hint,
     bool secret = false,
     bool trim = false,
-    int minimum = 1,
+    bool newPassword = false,
   }) {
     final visible = _visiblePasswords.contains(controller);
     return Padding(
@@ -440,7 +468,7 @@ class _SignInPageState extends State<SignInPage> {
         autofillHints: hint == null ? null : [hint],
         decoration: InputDecoration(
           labelText: label,
-          helperText: minimum > 1 ? 'At least $minimum characters' : null,
+          helperText: newPassword ? '10–128 characters' : null,
           suffixIcon: secret
               ? IconButton(
                   tooltip: visible ? 'Hide $label' : 'Show $label',
@@ -463,7 +491,13 @@ class _SignInPageState extends State<SignInPage> {
         ),
         validator: (value) {
           final text = value ?? '';
-          return (trim ? text.trim() : text).length < minimum
+          if (newPassword) {
+            final length = text.runes.length;
+            return length < 10 || length > 128
+                ? 'Use 10–128 characters.'
+                : null;
+          }
+          return (trim ? text.trim() : text).isEmpty
               ? 'Check this field.'
               : null;
         },

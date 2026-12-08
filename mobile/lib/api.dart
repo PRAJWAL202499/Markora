@@ -7,9 +7,10 @@ const apiBase = String.fromEnvironment('MARKORA_API_BASE_URL');
 const storage = FlutterSecureStorage();
 
 class ApiException implements Exception {
-  const ApiException(this.message, this.code);
+  const ApiException(this.message, this.code, {this.fields});
   final String message;
   final String? code;
+  final Map<String, dynamic>? fields;
 }
 
 Future<Map<String, dynamic>> request(
@@ -47,6 +48,7 @@ Future<Map<String, dynamic>> request(
       throw ApiException(
         error?['message'] as String? ?? 'The request failed.',
         error?['code'] as String?,
+        fields: error?['fields'] as Map<String, dynamic>?,
       );
     }
     return json['data'] as Map<String, dynamic>;

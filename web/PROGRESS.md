@@ -82,3 +82,10 @@
 - Added a super-admin Delete action with explicit confirmation and the bodyless DELETE request from the backend handoff at 259ed0b. Refreshes the current filtered list and count, and returns to the last available page if deletion empties the current page.
 - Production build passed. Edge against upstream backend revision 259ed0b and disposable PostgreSQL with migration 013 verified cancel, rejected deletion leaving the row intact, successful soft deletion, and page 2 falling back to page 1 as the count dropped from 26 to 25.
 - Frontend only. No kiosk, contract, or database changes in this commit. Staging requires the backend deletion route to be deployed before the UI is released.
+
+### Employee deletion and authentication handoff
+
+- Super admins can confirm employee soft deletion using the upstream bodyless DELETE route. The directory refreshes in place and falls back to the last page if needed. Outlet admins retain scoped editing without a Delete action. Existing organization-code inputs and responses already use strings.
+- Web and Android enforce the employee password range of 10–128 Unicode code points. Android also offers Change password after sign-in, and successful changes return to sign-in. Admin password rules are unchanged.
+- Web production build, Flutter analyze, widget test and staging debug APK build passed. Edge against backend c4dcc74 and disposable PostgreSQL verified numeric and legacy login, outlet-admin edit and role gating, the 9/10-code-point password boundary, fresh sign-in, deletion confirmation, preserved search and immediate session revocation.
+- No backend, contract, schema or kiosk edits. Staging needs a compatible backend deployment before this client update is released. The upstream backend tip also includes the separate outlet kiosk change.
