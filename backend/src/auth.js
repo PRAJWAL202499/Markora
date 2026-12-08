@@ -30,7 +30,7 @@ async function findLoginUser(db, code, username, lock = false) {
     SELECT u.id, u.organization_id, u.outlet_id, u.username, u.role, u.active,
       u.password_hash, u.must_change_password, o.code AS organization_code
     FROM markora.users u JOIN markora.organizations o ON o.id = u.organization_id
-    WHERE o.code = $1 AND u.username = $2
+    WHERE o.code = $1 AND u.username = $2 AND u.deleted_at IS NULL
     ${lock ? 'FOR UPDATE OF u' : ''}
   `, [code, username]);
   return user;

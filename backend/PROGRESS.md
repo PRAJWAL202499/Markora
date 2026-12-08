@@ -1,6 +1,13 @@
 # Backend progress
 
-Branch `prajwal`. A1–A5 and the A2 outlet-admin follow-up are complete. Hosted Supabase is at migration 012. Automatic attendance deletion stays disabled.
+Branch `prajwal`. A1–A5 and the outlet-admin follow-ups are complete. Hosted Supabase is at migration 013. Automatic attendance deletion stays disabled.
+
+## Outlet-admin soft deletion
+
+- Super admins can delete a same-organization outlet admin with `DELETE /api/v1/outlet-admins/:id`, which returns `200` and `{"data":{"ok":true}}`. The account is deactivated, sessions are revoked atomically and the username stays reserved. Historical attendance and audit references are preserved. Lists exclude deleted accounts, and repeat delete, status changes and resets return `404 NOT_FOUND`.
+- `node --test test/outlet-admins.integration.js` passed 4/4. `npm.cmd run test:integration` passed 39/39 on a separate fresh disposable local PostgreSQL database. `npm.cmd test` passed 7/7 with loopback access after the sandbox denied the HTTP scaffold test's connection. Brevo and Dropbox were mocked.
+- Applied `013_outlet_admin_soft_delete.sql` using the existing migration runner and Supabase CA with verified TLS 1.3. Read-only checks confirmed the migration record, nullable timestamp column, validated constraint and enabled revocation trigger. The rollout wrote no hosted application records. The API revision awaits deployment.
+- Changed `src/{auth,outlet-admins,session}.js`, `test/outlet-admins.integration.js`, migration 013, the backend README and the shared database and API contracts. Next is deploy the tested revision and wire the client to remove a deleted row and refresh the list and total. No backend blockers.
 
 ## Outlet-scoped kiosk management
 

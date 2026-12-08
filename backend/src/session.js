@@ -40,7 +40,7 @@ export function requireSession(pool, webOrigin) {
       FROM markora.sessions s
       JOIN markora.users u ON u.id = s.user_id AND u.organization_id = s.organization_id
       JOIN markora.organizations o ON o.id = u.organization_id
-      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.deleted_at IS NULL
     `, [digest]);
     if (!user) return apiError(res, 401, 'UNAUTHENTICATED', 'Sign in to continue.');
     if (!user.active) return apiError(res, 403, 'ACCOUNT_DISABLED', 'This account is disabled.');

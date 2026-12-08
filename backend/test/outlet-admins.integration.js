@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { managementFixture, webOrigin } from './management-fixture.js';
+import { randomToken, tokenHash } from '../src/session.js';
 
 async function outletAdminFixture(t) {
   const fixture = await managementFixture(t);
@@ -181,14 +182,17 @@ test('outlet-admin status and reset routes protect other roles and organizations
     const expected = token ? 403 : 401;
     assert.equal((await request(localPath, token, 'PATCH', { active: false })).status, expected);
     assert.equal((await request(localPath + '/reset-password', token, 'POST')).status, expected);
+    assert.equal((await request(localPath, token, 'DELETE')).status, expected);
   }
   for (const { id } of [...initial.filter((row) => row.id !== localAdmin.id), employeeRecord]) {
     const path = '/outlet-admins/' + id;
     assert.equal((await request(path, org.owner, 'PATCH', { active: false })).status, 404);
     assert.equal((await request(path + '/reset-password', org.owner, 'POST')).status, 404);
+    assert.equal((await request(path, org.owner, 'DELETE')).status, 404);
   }
   assert.equal((await request(localPath, foreign.owner, 'PATCH', { active: false })).status, 404);
   assert.equal((await request(localPath + '/reset-password', foreign.owner, 'POST')).status, 404);
+  assert.equal((await request(localPath, foreign.owner, 'DELETE')).status, 404);
   assert.equal((await request(localPath, org.owner, 'PATCH', { active: 'false' })).status, 400);
   assert.equal((await request(localPath, org.owner, 'PATCH', { active: false, outletId: remote })).status, 400);
   assert.equal((await request(localPath + '/reset-password', org.owner, 'POST', { password: 'manual' })).status, 400);
@@ -202,4 +206,66 @@ test('outlet-admin status and reset routes protect other roles and organizations
     [employeeRecord]);
   assert.deepEqual((await pool.query('SELECT * FROM markora.attendance WHERE id = $1', [attendance.id])).rows,
     [attendance]);
+
+  const { rows: [audit] } = await pool.query(`INSERT INTO markora.attendance_audit_logs
+    (organization_id, outlet_id, employee_id, attendance_id, work_date, actor_user_id, before_json, after_json, reason)
+    VALUES ($1, $2, $3, $4, '2026-10-01', $5, '{"status":"PRESENT"}', '{"status":"ABSENT"}', 'Fixture correction')
+    RETURNING *`, [org.id, local, employeeRecord.id, attendance.id, localAdmin.id]);
+  // A session on an inactive account must still be marked revoked when the account is deleted.
+  const lingering = tokenHash('m_' + randomToken());
+  await pool.query(`INSERT INTO markora.sessions (organization_id, user_id, token_hash, expires_at)
+    VALUES ($1, $2, $3, now() + interval '1 hour')`, [org.id, localAdmin.id, lingering]);
+  assert.deepEqual((await request(localPath, org.owner, 'DELETE')).data, { ok: true });
+  assert.equal((await pool.query(`SELECT revoked_at IS NOT NULL AS revoked FROM markora.sessions
+    WHERE token_hash = $1`, [lingering])).rows[0].revoked, true);
+  for (const [table, row] of [['attendance_audit_logs', audit], ['employees', employeeRecord], ['attendance', attendance]]) {
+    assert.deepEqual((await pool.query(`SELECT * FROM markora.${table} WHERE id = $1`, [row.id])).rows, [row]);
+  }
+});
+
+test('soft deletion revokes all sessions and reserves the username without exposing or restoring the account', async (t) => {
+  const { request, pool, org, foreign, local, remote } = await outletAdminFixture(t);
+  const body = { fullName: 'Delete Test', username: 'delete.test', outletId: local };
+  const created = await request('/outlet-admins', org.owner, 'POST', body);
+  assert.equal(created.status, 201);
+  const { admin, temporaryPassword } = created.data;
+  const login = (client) => request('/auth/login', null, 'POST', {
+    organizationCode: org.code, username: admin.username, password: temporaryPassword, client,
+  }, { Origin: webOrigin });
+  const [web, mobile] = await Promise.all([login('web'), login('mobile')]);
+  assert.deepEqual([web.status, mobile.status], [200, 200]);
+  const Cookie = web.headers.get('set-cookie').split(';')[0];
+  const path = '/outlet-admins/' + admin.id;
+  const remove = () => request(path, org.owner, 'DELETE');
+  assert.equal((await request('/outlet-admins/bad-id', org.owner, 'DELETE')).status, 400);
+  assert.equal((await request(path, org.owner, 'DELETE', { outletId: remote })).status, 400);
+  const before = (await pool.query('SELECT * FROM markora.users WHERE id = $1', [admin.id])).rows[0];
+  assert.equal(before.deleted_at, null);
+
+  const results = await Promise.all([remove(), remove()]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 404]);
+  assert.deepEqual(results.find(({ status }) => status === 200).data, { ok: true });
+  assert.equal(results.find(({ status }) => status === 404).error.code, 'NOT_FOUND');
+  const { rows: [deleted] } = await pool.query('SELECT * FROM markora.users WHERE id = $1', [admin.id]);
+  assert.ok(deleted.deleted_at instanceof Date);
+  assert.deepEqual(deleted, { ...before, active: false, deleted_at: deleted.deleted_at });
+  const { rows: revoked } = await pool.query('SELECT revoked_at FROM markora.sessions WHERE user_id = $1', [admin.id]);
+  assert.deepEqual(revoked, [{ revoked_at: deleted.deleted_at }, { revoked_at: deleted.deleted_at }]);
+  assert.equal((await request('/auth/me', null, 'GET', undefined, { Cookie })).status, 401);
+  assert.equal((await request('/auth/me', mobile.data.accessToken)).status, 401);
+  for (const client of ['web', 'mobile']) {
+    const failed = await login(client);
+    assert.equal(failed.status, 401);
+    assert.equal(failed.error.code, 'INVALID_CREDENTIALS');
+    assert.equal(failed.headers.has('set-cookie'), false);
+  }
+  for (const query of ['', '?outletId=' + local]) {
+    assert.deepEqual((await request('/outlet-admins' + query, org.owner)).data,
+      { items: [], page: 1, pageSize: 25, total: 0 });
+  }
+  assert.equal((await request(path, org.owner, 'PATCH', { active: true })).error.code, 'NOT_FOUND');
+  assert.equal((await request(path + '/reset-password', org.owner, 'POST')).error.code, 'NOT_FOUND');
+  assert.equal((await request('/outlet-admins', org.owner, 'POST', { ...body, username: 'DELETE.TEST' })).status, 409);
+  assert.equal((await request('/outlet-admins', foreign.owner, 'POST', { ...body, outletId: remote })).status, 201);
+  assert.deepEqual((await pool.query('SELECT * FROM markora.users WHERE id = $1', [admin.id])).rows, [deleted]);
 });
