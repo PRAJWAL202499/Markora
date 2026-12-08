@@ -5,6 +5,7 @@ import { AccountForm } from './Workspace.jsx';
 import { Management } from './Management.jsx';
 import { KioskDisplay } from './Kiosk.jsx';
 import { AdminIcon } from './AdminVisuals.jsx';
+import { readRecoveryLink, RecoveryForm } from './Recovery.jsx';
 import './styles.css';
 import './admin.css';
 
@@ -17,7 +18,7 @@ function BrandPanel() {
   );
 }
 
-function LoginForm({ onLogin, notice, onRegister }) {
+function LoginForm({ onLogin, notice, onRegister, onForgot }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -77,7 +78,10 @@ function LoginForm({ onLogin, notice, onRegister }) {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<span aria-hidden="true">→</span></button>
       </form>
-      <button className="text-action" onClick={onRegister}>Register an organization</button>
+      <div className="auth-actions">
+        <button className="text-action" onClick={onRegister}>Register an organization</button>
+        <button className="text-action" onClick={onForgot}>Forgot password?</button>
+      </div>
       <p className="help">Need your organization code? Contact your administrator.</p>
     </>
   );
@@ -130,10 +134,18 @@ function SessionView({ user, onLogout, onPasswordChanged }) {
   );
 }
 
+function AuthLayout({ children }) {
+  return <div className="layout">
+    <BrandPanel />
+    <main className="workspace" aria-labelledby="page-title"><div className="content">{children}</div></main>
+  </div>;
+}
+
 function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [register, setRegister] = useState(false);
+  const [forgot, setForgot] = useState(() => new URLSearchParams(location.search).get('auth') === 'forgot-password');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -151,13 +163,18 @@ function App() {
     return () => controller.abort();
   }, []);
 
+  if (forgot) return <AuthLayout><RecoveryForm action="forgot-password" onBack={() => {
+    if (new URLSearchParams(location.search).get('auth') === 'forgot-password') {
+      const url = new URL(location.href);
+      url.searchParams.delete('auth');
+      history.replaceState(history.state, '', url);
+    }
+    setForgot(false);
+  }} /></AuthLayout>;
   if (user && !user.mustChangePassword) return <SessionView user={user} onLogout={() => setUser(null)} />;
 
   return (
-    <div className="layout">
-      <BrandPanel />
-      <main className="workspace" aria-labelledby="page-title">
-        <div className="content">
+    <AuthLayout>
           {checkingSession ? <h1 id="page-title" role="status">Checking session…</h1>
             : user ? <SessionView user={user} onLogout={() => setUser(null)} onPasswordChanged={() => {
               setUser(null);
@@ -169,11 +186,11 @@ function App() {
                 setNotice(`Organization created. Save your organization code: ${organizationCode}`);
               }} />
               <button className="text-action" onClick={() => setRegister(false)}>Back to sign in</button>
-            </> : <LoginForm notice={notice} onLogin={setUser} onRegister={() => setRegister(true)} />}
-        </div>
-      </main>
-    </div>
+            </> : <LoginForm notice={notice} onLogin={setUser} onRegister={() => setRegister(true)} onForgot={() => setForgot(true)} />}
+    </AuthLayout>
   );
 }
 
-createRoot(document.getElementById('root')).render(location.pathname === '/kiosk' ? <KioskDisplay /> : <App />);
+const recovery = readRecoveryLink();
+createRoot(document.getElementById('root')).render(location.pathname === '/kiosk' ? <KioskDisplay />
+  : recovery ? <AuthLayout><RecoveryForm {...recovery} /></AuthLayout> : <App />);

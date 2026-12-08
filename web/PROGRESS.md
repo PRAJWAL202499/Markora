@@ -95,3 +95,9 @@
 - Dropbox first pass on feature/b5-integrations. Super-admin Settings displays connection state, weekly schedule in IST and last/next run. Exports provides status filters, history and retry. Failure notifications open their related export.
 - Web production build and Edge checks against the deployed backend revision in a disposable database passed. Tested return from an unsuccessful callback, unconfigured service response, schedule persistence, notification-to-export navigation, retry to queued and outlet-admin visibility.
 - Live OAuth and scheduler acceptance await Dropbox credentials and configuration. Brevo recovery and email verification are the next client task. For staging, the same-origin frontend root can receive the Dropbox settings return query without adding a static route.
+
+### B5 recovery and verification
+
+- Added sign-in recovery, link-based verification and password reset, and verification resend under super-admin Settings. Email-link tokens are removed from the address bar before any API request and remain only in memory while the form is open.
+- Web production build and Edge against the real local API and disposable PostgreSQL passed with simulated Brevo responses. Covered registration email, resend, link reuse rejection, URL cleanup, generic recovery for unknown details, password validation, reset and fresh sign-in.
+- Live email delivery remains to verify. The client accepts /verify-email and /reset-password when the static site rewrites them to index.html, or the same-origin root with ?auth=verify-email and ?auth=reset-password. Dropbox App Console and scheduler setup remain deferred.

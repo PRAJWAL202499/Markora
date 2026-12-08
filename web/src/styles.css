@@ -106,6 +106,7 @@ input:hover, input:focus { border-color: #57816b; }
 
 .notice { padding: 12px; background: #e8eee3; overflow-wrap: anywhere; }
 .text-action { display: inline-block; margin-top: 14px; padding: 8px 0; border: 0; background: transparent; color: var(--green); text-decoration: underline; }
+.auth-actions { display: flex; flex-wrap: wrap; column-gap: 18px; }
 .dashboard { min-height: 100svh; background: #f7f6f1; }
 .dashboard-header { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; padding: 14px clamp(16px, 4vw, 56px); background: #133528; color: #f6f4e9; }
 .dashboard-header .wordmark { font-size: 26px; margin-right: auto; }

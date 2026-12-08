@@ -7,6 +7,7 @@ import { OutletAdmins } from './OutletAdmins.jsx';
 import { AttendanceRecords, BulkAttendance, queryPath } from './AttendanceAdmin.jsx';
 import { AttendanceReports, Notifications } from './AttendanceReports.jsx';
 import { DropboxSettings, ExportHistory } from './DropboxExports.jsx';
+import { RecoveryEmailSettings } from './Recovery.jsx';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 
@@ -115,6 +116,7 @@ function AttendanceSettings({ dropboxCallback }) {
           <p className="help">Choose 5 to 30 seconds. All kiosks in this organization use the new interval the next time they fetch a QR.</p>
         </ActionForm>
         <DropboxSettings settings={data} callback={dropboxCallback} />
+        <RecoveryEmailSettings />
       </>;
     }}</Result>
   </section>;
