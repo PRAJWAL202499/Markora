@@ -71,6 +71,7 @@ export function Management({ user, sessionError }) {
 function AttendanceSettings() {
   const settings = useData('settings');
   const [savedAllowance, setSavedAllowance] = useState(null);
+  const [savedInterval, setSavedInterval] = useState(null);
 
   return <section aria-labelledby="settings-title">
     <div className="manage-heading"><h2 id="settings-title">Settings</h2></div>
@@ -88,6 +89,18 @@ function AttendanceSettings() {
           <Field name="lateAllowanceMinutes" label="Late check-in allowance (minutes)"
             type="number" min="0" max="2147483647" step="1" defaultValue={allowance} />
           <p className="help">Applies across all outlets. Check-in closes at the end of the allowance or the scheduled shift end, whichever comes first.</p>
+        </ActionForm>
+        {savedInterval !== null && <p className="notice" role="status">QR refresh timing saved.</p>}
+        <ActionForm key={'qr-' + (savedInterval ?? data.qrIntervalSeconds)} title="Kiosk QR" submit="Save QR timing" onSubmit={async form => {
+          const updated = await apiRequest('settings', {
+            method: 'PATCH',
+            body: { qrIntervalSeconds: Number(form.get('qrIntervalSeconds')) },
+          });
+          setSavedInterval(updated.qrIntervalSeconds);
+        }}>
+          <Field name="qrIntervalSeconds" label="QR refresh interval (seconds)"
+            type="number" min="5" max="30" step="1" defaultValue={savedInterval ?? data.qrIntervalSeconds} />
+          <p className="help">Choose 5 to 30 seconds. All kiosks in this organization use the new interval the next time they fetch a QR.</p>
         </ActionForm>
       </>;
     }}</Result>

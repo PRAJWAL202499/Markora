@@ -71,3 +71,8 @@
 - Web production build and diff whitespace check passed. Edge with a disposable PostgreSQL database resolved early and missing checkout reviews, verified an individual timestamp change and audit entry, applied ordinary and holiday bulk changes, confirmed recalculated totals, downloaded CSV/XLSX, marked a notification read, and verified outlet scoping and narrow viewport layout.
 - Corrections preserve punch timestamps by default. Manual replacements take UTC input. No Flutter, backend, database or API contract changes.
 - Next: staging smoke test for B4, then B5. Dropbox setup and outlet self-service kiosk changes are separate.
+
+### Kiosk QR refresh setting
+
+- Super admins can set the organization-wide kiosk QR refresh interval from 5 to 30 seconds in Settings. The form updates only qrIntervalSeconds through the existing settings API.
+- Production build and browser checks passed. Verified range validation, persistence across reload, unchanged late allowance, super-admin-only access, and an 8-second interval returned to a paired kiosk by the real API on disposable PostgreSQL.
