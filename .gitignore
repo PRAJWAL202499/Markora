@@ -1,9 +1,29 @@
+# Local environment and signing material
 .env
 .env.*
 !.env.example
+.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+Employee_Credentials*.xlsx
+
+# Internal documentation
+/docs/*
+# Shared fixture used by the backend signing test
+!/docs/A3_SIGNING_VECTOR.json
+AGENTS.md
+PROGRESS.md
+**/README.md
+!/README.md
+
+# Dependencies, build output and logs
 node_modules/
 dist/
 .dart_tool/
 build/
 *.log
-Employee_Credentials*.xlsx
