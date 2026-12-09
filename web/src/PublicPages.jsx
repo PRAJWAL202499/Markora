@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { dashboardDestination, SessionStatus, useSession } from './AuthRoutes.jsx';
 
+export { HomePage } from './home/HomePage.jsx';
+
 function PublicPage({ children }) {
   return <div className="public-site">
     <header className="public-header">
@@ -10,17 +12,6 @@ function PublicPage({ children }) {
     </header>
     <main className="public-content">{children}</main>
   </div>;
-}
-
-export function HomePage() {
-  return <PublicPage>
-    <h1>Attendance for every outlet</h1>
-    <p>Manage employees, shifts and attendance across your organization. Employees check in and out with the Markora Android app.</p>
-    <div className="actions">
-      <Link className="secondary accent-action link-button" to="/access">Open Dashboard</Link>
-      <Link className="secondary link-button" to="/register">Register an organization</Link>
-    </div>
-  </PublicPage>;
 }
 
 export function AccessPage() {

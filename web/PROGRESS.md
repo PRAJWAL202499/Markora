@@ -1,5 +1,12 @@
 # Web and mobile progress
 
+## P2 — Storytelling product homepage
+
+- Built the forest-green homepage around Fern & Kettle’s journey from paper registers to QR attendance, admin corrections and monthly reports. Added a static dashboard, outlet network, kiosk and Android previews with labeled sample data.
+- `npm.cmd run build` and `npm.cmd test` passed (4/4). The isolated P1 tree with only the P2 sources also passed Vite build and `node --test`.
+- `node node_modules/.markora-p2/check-browser.mjs <isolated-dist>` passed in headless Chrome against a local API fixture. Inspected desktop, tablet and mobile screenshots and checked nine widths from 280 to 1440 px. Verified section links and reload, keyboard navigation, registration, Android download fallback and access flow including retry. The homepage made zero API requests.
+- Updated `src/PublicPages.jsx` and added `src/home/`. The public actions use the P1 routes and their existing REST v1 contract. Next is P3 scroll animation and interactive demonstrations. Publishing an APK link requires `VITE_ANDROID_DOWNLOAD_URL`.
+
 ## P1 — React routing and public website foundation
 
 - Added the public homepage, dashboard access selection, shared sign-in, registration and Android download routes. The homepage checks for a session when the user opens dashboard access.
