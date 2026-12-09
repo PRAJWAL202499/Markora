@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { attendanceStateAt, checkInWindowOpen, ordinaryCheckInDecision, ordinaryCheckoutOutcome } from './attendance-rules.js';
 import { attendanceColumns as output, attendanceWithSchedule as withSchedule, markExpired } from './attendance-records.js';
 import { resolveAttendanceSchedules } from './attendance-schedule.js';
+import { employeePerformance } from './attendance-reports.js';
 import { transaction } from './db.js';
 import { lockEmployeeSession, requireMobile } from './employee-session.js';
 import { date, fields, invalid, localDate, ManagementError, managementErrors, pageOptions, uuid } from './management.js';
@@ -188,6 +189,14 @@ export function attendanceRouter({ pool, webOrigin, qrSecret, now }) {
       return todayData(await attendanceContext(db, employee, at), at);
     });
     return res.json({ data });
+  });
+
+  router.get('/me/performance', async (req, res) => {
+    const data = await transaction(pool, async db => {
+      const employee = await lockEmployeeSession(db, req.auth);
+      return employeePerformance(db, employee, req.query.month, now());
+    });
+    res.json({ data });
   });
 
   router.get('/me/history', async (req, res) => {

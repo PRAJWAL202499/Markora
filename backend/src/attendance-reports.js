@@ -115,6 +115,26 @@ function monthlyRows(days, month) {
   return [...totals.values()].sort((a, b) => a.employeeCode.localeCompare(b.employeeCode));
 }
 
+export async function employeePerformance(db, employee, requestedMonth, at) {
+  const today = localDate(employee.timezone, at);
+  const month = requestedMonth ?? today.slice(0, 7);
+  const range = monthlyRange({ month });
+  if (range[0] > today) invalid('Select the current month or an earlier month.');
+  const scope = [employee.organization_id, employee.outlet_id, employee.id];
+  const days = await reportDays(db, scope, range, at);
+  const summary = monthlyRows(days, month)[0];
+  const { rows: [period] } = await db.query(
+    'SELECT min(active_from)::text AS first FROM markora.employee_active_periods WHERE organization_id = $1 AND employee_id = $2',
+    [employee.organization_id, employee.id],
+  );
+  return {
+    month, today, firstMonth: period.first?.slice(0, 7) ?? today.slice(0, 7), fullName: employee.full_name, employeeCode: employee.employee_code, outletName: employee.outlet_name,
+    summary: summary ?? null,
+    percentage: summary?.scheduledDays ? Math.round(100 * summary.totalCredit / summary.scheduledDays) : null,
+    days: days.map(({ workDate, status, checkIn, checkOut }) => ({ workDate, status, checkIn, checkOut })),
+  };
+}
+
 function csvCell(value) {
   const text = String(value);
   const safe = typeof value === 'string' && /^(?:\s*[=+@-]|[\t\r\n])/u.test(text) ? "'" + text : text;

@@ -53,6 +53,17 @@ test('monthly totals and downloads use live scoped dates and detect missing chec
     outletId: outlet.id, scheduledDays: 6, fullDays: 1, halfDays: 1, absentDays: 1, offDays: 1,
     holidayWorkedDays: 1, pendingDays: 2, totalCredit: 2.5 });
   assert.equal((await pool.query('SELECT status FROM markora.attendance WHERE id = $1', [missing])).rows[0].status, 'INCOMPLETE');
+  const ownPath = '/attendance/me/performance?month=2026-12';
+  const performance = await request(ownPath + '&employeeId=' + other.id, person.token);
+  assert.equal(performance.status, 200);
+  assert.equal(performance.data.summary.employeeId, person.id);
+  assert.equal(performance.data.summary.totalCredit, row.totalCredit);
+  assert.equal(performance.data.percentage, 42);
+  assert.equal(performance.data.days.find(day => day.workDate === '2026-12-07').status, 'HOLIDAY_WORKED');
+  assert.ok(performance.data.days.every(day => day.workDate <= performance.data.today));
+  assert.equal((await request('/attendance/me/performance?month=2025-01', person.token)).data.percentage, null);
+  assert.equal((await request('/attendance/me/performance?month=2027-01', person.token)).status, 400);
+  assert.equal((await request(ownPath, org.owner)).status, 403);
   const history = await request(path + '&throughDate=2026-12-03&employeeId=' + person.id, org.owner);
   assert.deepEqual(history.data.items.map(({ scheduledDays, absentDays, pendingDays, totalCredit }) =>
     [scheduledDays, absentDays, pendingDays, totalCredit]), [[3, 1, 0, 1.5]]);
