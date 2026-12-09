@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { apiRequest, authRequest } from './auth.js';
+import { authRequest } from './auth.js';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
+import { useData } from './ManagementUi.jsx';
 
 export function AccountForm({ mode, role, onDone }) {
   const register = mode === 'register';
@@ -63,43 +64,25 @@ function Field({ name, label, ...props }) {
   return <div className="field"><label htmlFor={name}>{label}</label><input id={name} name={name} required {...props} /></div>;
 }
 
-export function EmployeeDirectory({ outlets = [], onManage, canDelete, version }) {
+export function EmployeeDirectory({ outlets = [], onManage, canDelete }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState({ search: '', page: 1 });
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
   const [outlet, setOutlet] = useState('');
   const outletNames = new Map(outlets.map(item => [item.id, item.name]));
-
-  function load(next) {
-    setError('');
-    setResult(null);
-    setQuery(next);
-  }
+  const params = new URLSearchParams({ page: query.page, pageSize: 25 });
+  if (query.search) params.set('search', query.search);
+  if (query.outlet) params.set('outletId', query.outlet);
+  const { data, error, retry } = useData(`employees?${params}`);
+  const lastPage = data && Math.max(1, Math.ceil(data.total / data.pageSize));
+  const result = lastPage >= query.page ? data : null;
 
   useEffect(() => {
-    const controller = new AbortController();
-    setResult(null);
-    setError('');
-    const params = new URLSearchParams({ page: query.page, pageSize: 25 });
-    if (query.search) params.set('search', query.search);
-    if (query.outlet) params.set('outletId', query.outlet);
-    apiRequest(`employees?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
-      .then(data => {
-        if (controller.signal.aborted) return;
-        const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
-        if (query.page > lastPage) setQuery({ ...query, page: lastPage });
-        else setResult(data);
-      })
-      .catch(failure => {
-        if (!controller.signal.aborted) setError(failure.status ? failure.message : 'Could not load employees. Try again.');
-      });
-    return () => controller.abort();
-  }, [query, version]);
+    if (lastPage && query.page > lastPage) setQuery({ ...query, page: lastPage });
+  }, [query, lastPage]);
 
   return (
     <section className="directory" aria-labelledby="employees-title">
-      <form className="directory-search" onSubmit={event => { event.preventDefault(); load({ search: search.trim(), outlet, page: 1 }); }}>
+      <form className="directory-search" onSubmit={event => { event.preventDefault(); setQuery({ search: search.trim(), outlet, page: 1 }); }}>
         <div className="field">
           <label htmlFor="employee-search">Search employees</label>
           <div className="search-input"><AdminIcon name="search" /><input placeholder="Search employees..." id="employee-search" type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} /></div>
@@ -113,7 +96,7 @@ export function EmployeeDirectory({ outlets = [], onManage, canDelete, version }
         </div>}
         <button className="secondary">Search</button>
       </form>
-      {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load({ ...query })}>Retry</button></div>
+      {error ? <div><p className="error" role="alert">{error}</p><button className="secondary" onClick={retry}>Retry</button></div>
         : !result ? <p role="status">Loading employees…</p>
         : !result.items.length ? <p className="directory-empty" role="status">{query.search ? 'No employees match your search.' : 'No employees match the selected outlet.'}</p>
         : <>
@@ -139,8 +122,8 @@ export function EmployeeDirectory({ outlets = [], onManage, canDelete, version }
           <div className="pagination">
             <p role="status">Page {result.page} · {result.total} employees</p>
             <div>
-              <button className="secondary" disabled={result.page <= 1} onClick={() => load({ ...query, page: result.page - 1 })}>Previous</button>
-              <button className="secondary" disabled={result.page * result.pageSize >= result.total} onClick={() => load({ ...query, page: result.page + 1 })}>Next</button>
+              <button className="secondary" disabled={result.page <= 1} onClick={() => setQuery({ ...query, page: result.page - 1 })}>Previous</button>
+              <button className="secondary" disabled={result.page * result.pageSize >= result.total} onClick={() => setQuery({ ...query, page: result.page + 1 })}>Next</button>
             </div>
           </div>
         </>}

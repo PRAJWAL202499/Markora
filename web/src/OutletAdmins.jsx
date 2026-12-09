@@ -7,12 +7,11 @@ import { StatusBadge } from './AdminVisuals.jsx';
 export function OutletAdmins({ outlets, organizationCode, changed }) {
   const [outletId, setOutletId] = useState('');
   const [page, setPage] = useState(1);
-  const [version, setVersion] = useState(0);
   const [editor, setEditor] = useState(null);
   const [credentials, setCredentials] = useState(null);
   const params = new URLSearchParams({ page, pageSize: 25 });
   if (outletId) params.set('outletId', outletId);
-  const admins = useData(`outlet-admins?${params}`, version);
+  const admins = useData(`outlet-admins?${params}`);
   const outletNames = new Map(outlets.map(outlet => [outlet.id, outlet.name]));
 
   useEffect(() => {
@@ -27,9 +26,8 @@ export function OutletAdmins({ outlets, organizationCode, changed }) {
   }
 
   function saved(notice) {
-    changed(notice);
+    changed(notice, 'outlet-admins');
     setEditor(null);
-    setVersion(value => value + 1);
   }
 
   return <section aria-labelledby="outlet-admins-title">

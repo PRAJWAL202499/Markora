@@ -10,7 +10,7 @@ const reportColumns = [
   ['Pending', 'pendingDays'], ['Credit', 'totalCredit'],
 ];
 
-export function AttendanceReports({ outlets, version }) {
+export function AttendanceReports({ outlets }) {
   const today = indiaDate();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [outletId, setOutlet] = useState('');
@@ -20,8 +20,8 @@ export function AttendanceReports({ outlets, version }) {
   const [download, setDownload] = useState('');
   const scope = { outletId, employeeId };
   const filters = { month, throughDate, ...scope };
-  const employees = useData(queryPath('employees', { outletId }), version, true);
-  const reports = useData(month ? queryPath('reports/monthly', filters, page) : null, version);
+  const employees = useData(queryPath('employees', { outletId }), true);
+  const reports = useData(month ? queryPath('reports/monthly', filters, page) : null);
   const names = new Map(outlets.map(outlet => [outlet.id, outlet.name]));
 
   return <section className="reports-page" aria-label="Attendance reports">
@@ -75,7 +75,7 @@ export function AttendanceReports({ outlets, version }) {
   </section>;
 }
 
-export function Notifications({ state, setPage, changed, navigate, openExport }) {
+export function Notifications({ state, setPage, changed, openReviews, openExport }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
   async function markRead(id) {
@@ -83,7 +83,7 @@ export function Notifications({ state, setPage, changed, navigate, openExport })
     setPending(id);
     try {
       await apiRequest('notifications/' + id + '/read', { method: 'POST' });
-      changed('Notification marked as read.');
+      changed('Notification marked as read.', 'notifications');
     } catch (failure) {
       setError(failure.status ? failure.message : 'Could not reach notifications. Try again.');
     } finally {
@@ -101,7 +101,7 @@ export function Notifications({ state, setPage, changed, navigate, openExport })
         <td><div className="actions">
           {!item.readAt && <button className="secondary" disabled={Boolean(pending)} onClick={() => markRead(item.id)}>Mark as read</button>}
           {['EARLY_OUT', 'MISSING_OUT', 'DEVICE_APPROVAL'].includes(item.type) &&
-            <button className="secondary" onClick={() => navigate('Reviews')}>Open reviews</button>}
+            <button className="secondary" onClick={openReviews}>Open reviews</button>}
           {item.type === 'EXPORT_FAILURE' && openExport && <button className="secondary"
             onClick={() => openExport(item.relatedId)}>Open export</button>}
         </div></td>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest } from './auth.js';
-import { ActionForm, DataTable, Field, Result, useData } from './ManagementUi.jsx';
+import { ActionForm, DataTable, Field, Result, useDashboardData, useData } from './ManagementUi.jsx';
 import { PageResults, queryPath, readable } from './AttendanceAdmin.jsx';
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -9,11 +9,11 @@ const formatDate = value => value ? new Intl.DateTimeFormat('en-IN', {
 }).format(new Date(value)) + ' IST' : '—';
 
 export function DropboxSettings({ settings, callback }) {
-  const [version, refresh] = useState(0);
+  const cache = useDashboardData();
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [schedule, setSchedule] = useState(settings);
-  const connection = useData('dropbox/status', version);
+  const connection = useData('dropbox/status');
   const status = connection.data;
   const feedback = notice || (status && callback === 'connected' && status.connected ? 'Dropbox connected.' : '');
 
@@ -45,7 +45,7 @@ export function DropboxSettings({ settings, callback }) {
       await apiRequest('dropbox/disconnect', { method: 'POST' });
       setConfirm(false);
       setNotice('Dropbox disconnected.');
-      refresh(value => value + 1);
+      cache.invalidate('dropbox/status');
     }}>
       <p>Disconnecting pauses scheduled uploads. Existing files stay in Dropbox.</p>
     </ActionForm>}
@@ -56,7 +56,7 @@ export function DropboxSettings({ settings, callback }) {
       } });
       setSchedule(updated);
       setNotice('Weekly export schedule saved.');
-      refresh(value => value + 1);
+      cache.invalidate('settings', 'dropbox/status');
     }}>
       <Field label="Weekly export day"><select name="weeklyExportDay" defaultValue={schedule.weeklyExportDay ?? ''} required>
         <option value="">Choose a day</option>
@@ -72,11 +72,11 @@ export function ExportHistory({ relatedId, clearRelated }) {
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const [version, refresh] = useState(0);
+  const cache = useDashboardData();
   const [pending, setPending] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const jobs = useData(relatedId ? 'exports' : queryPath('exports', { type, status }, page), version, Boolean(relatedId));
+  const jobs = useData(relatedId ? 'exports' : queryPath('exports', { type, status }, page), Boolean(relatedId));
 
   async function retry(id) {
     setPending(id);
@@ -86,7 +86,7 @@ export function ExportHistory({ relatedId, clearRelated }) {
       await apiRequest('exports/' + id + '/retry', { method: 'POST' });
       setNotice('Export queued for the next scheduler run.');
       if (!relatedId && status === 'FAILED') setPage(1);
-      refresh(value => value + 1);
+      cache.invalidate('exports', 'dropbox/status', 'notifications');
     } catch (failure) {
       setError(failure.status ? failure.message : 'Could not queue the export. Try again.');
     } finally {

@@ -1,99 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { apiRequest } from './auth.js';
 import { EmployeeDirectory } from './Workspace.jsx';
-import { ActionForm, DataTable, Field, Options, Result, saveDownload, useData, useRequestId } from './ManagementUi.jsx';
-import { KioskAdmin, KioskDisplay } from './Kiosk.jsx';
-import { OutletAdmins } from './OutletAdmins.jsx';
-import { AttendanceRecords, BulkAttendance, queryPath } from './AttendanceAdmin.jsx';
-import { AttendanceReports, Notifications } from './AttendanceReports.jsx';
-import { DropboxSettings, ExportHistory } from './DropboxExports.jsx';
+import { ActionForm, DataTable, Field, Options, Result, saveDownload, useDashboardData, useData, useRequestId } from './ManagementUi.jsx';
+import { KioskAdmin } from './Kiosk.jsx';
+import { DropboxSettings } from './DropboxExports.jsx';
 import { RecoveryEmailSettings } from './Recovery.jsx';
 
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 
-const organizationTabs = ['Employees', 'Outlets', 'Shifts', 'Devices'];
-const attendanceTabs = ['Attendance', 'Reviews', 'Bulk attendance', 'Reports'];
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const attendanceSchedule = ['attendance', 'reviews', 'reports/monthly', 'notifications'];
+const employeeSchedule = ['employees', ...attendanceSchedule];
 
-export function Management({ user, sessionError, renderHeader }) {
-  const owner = user.role === 'SUPER_ADMIN';
-  const [dropboxCallback, setDropboxCallback] = useState(() => owner ? new URLSearchParams(location.search).get('dropbox') : null);
-  const [tab, setTab] = useState(() => owner && (dropboxCallback || location.pathname === '/settings') ? 'Settings' : 'Employees');
-  const [relatedExport, setRelatedExport] = useState(null);
-  const [version, setVersion] = useState(0);
-  const [outletVersion, setOutletVersion] = useState(0);
-  const [notice, setNotice] = useState('');
-  const [notificationPage, setNotificationPage] = useState(1);
-  const outlets = useData('outlets', outletVersion, true);
-  const notifications = useData(queryPath('notifications', {}, notificationPage), version);
-  useEffect(() => {
-    if (!dropboxCallback) return;
-    const url = new URL(location.href);
-    url.searchParams.delete('dropbox');
-    history.replaceState(history.state, '', url);
-  }, [dropboxCallback]);
-  function navigate(name) {
-    setTab(name);
-    setNotice('');
-  }
-  function changed(text, outletChanged = false) {
-    setNotice(text);
-    setVersion(value => value + 1);
-    if (outletChanged) setOutletVersion(value => value + 1);
-  }
-
-  const groups = [
-    ['Organization', organizationTabs],
-    ['Attendance', attendanceTabs],
-    ['Administration', owner ? ['Outlet admins', 'Settings', 'Exports'] : ['Kiosk']],
-  ];
-  const unread = notifications.data?.unreadCount ?? 0;
-  return <>
-    {renderHeader(<button className="secondary notification-bell" type="button" title="Notifications"
-      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-      aria-current={tab === 'Notifications' ? 'page' : undefined}
-      onClick={() => { notifications.retry(); navigate('Notifications'); }}>
-      <AdminIcon name="Notifications" />
-      {unread > 0 && <span className="notification-count" aria-hidden="true">{unread}</span>}
-    </button>)}
-    <div className="dashboard-layout">
-    <nav className="manage-nav" aria-label="Workspace sections">
-      {groups.map(([label, items]) => <div className="nav-group" key={label} role="group" aria-label={label}>
-        <span className="nav-label" aria-hidden="true">{label}</span>
-        {items.map(name => <button type="button" key={name} aria-current={tab === name ? 'page' : undefined}
-          onClick={() => { setRelatedExport(null); if (name !== 'Settings') setDropboxCallback(null); navigate(name); }}>
-          <AdminIcon name={name} />{name}
-        </button>)}
-      </div>)}
-    </nav>
-    <main className="dashboard-content" aria-labelledby="page-title">
-    {sessionError && <p className="error" role="alert">{sessionError}</p>}
-    {notice && <p className="notice" role="status">{notice}</p>}
-    {tab === 'Notifications' ? <Notifications state={notifications} setPage={setNotificationPage} changed={changed} navigate={navigate}
-      openExport={owner ? id => { setRelatedExport(id); navigate('Exports'); } : undefined} />
-    : tab === 'Settings' && owner ? <AttendanceSettings dropboxCallback={dropboxCallback} />
-    : tab === 'Exports' && owner ? <ExportHistory key={relatedExport ?? 'all'} relatedId={relatedExport} clearRelated={() => setRelatedExport(null)} />
-    : <Result state={outlets}>{items => {
-      const settings = { outlets: items, owner, version, changed };
-      switch (tab) {
-        case 'Outlets': return <OutletManagement {...settings} />;
-        case 'Shifts': return <ShiftManagement {...settings} />;
-        case 'Devices': return <DeviceManagement {...settings} />;
-        case 'Attendance': return <AttendanceRecords key="attendance" {...settings} />;
-        case 'Reviews': return <AttendanceRecords key="reviews" {...settings} reviews />;
-        case 'Bulk attendance': return <BulkAttendance {...settings} />;
-        case 'Reports': return <AttendanceReports {...settings} />;
-        case 'Outlet admins': return owner ? <OutletAdmins outlets={items} organizationCode={user.organizationCode} changed={changed} /> : null;
-        case 'Kiosk': return !owner ? <KioskDisplay embedded outletId={user.outletId} outletName={items.find(item => item.id === user.outletId)?.name} /> : null;
-        default: return <EmployeeManagement {...settings} />;
-      }
-    }}</Result>}
-    </main>
-    </div>
-  </>;
-}
-
-function AttendanceSettings({ dropboxCallback }) {
+export function AttendanceSettings({ dropboxCallback }) {
+  const cache = useDashboardData();
   const settings = useData('settings');
   const [savedAllowance, setSavedAllowance] = useState(null);
   const [savedInterval, setSavedInterval] = useState(null);
@@ -110,6 +30,7 @@ function AttendanceSettings({ dropboxCallback }) {
             body: { lateAllowanceMinutes: Number(form.get('lateAllowanceMinutes')) },
           });
           setSavedAllowance(updated.lateAllowanceMinutes);
+          cache.invalidate('settings', ...attendanceSchedule);
         }}>
           <Field name="lateAllowanceMinutes" label="Late check-in allowance (minutes)"
             type="number" min="0" max="2147483647" step="1" defaultValue={allowance} />
@@ -122,6 +43,7 @@ function AttendanceSettings({ dropboxCallback }) {
             body: { qrIntervalSeconds: Number(form.get('qrIntervalSeconds')) },
           });
           setSavedInterval(updated.qrIntervalSeconds);
+          cache.invalidate('settings');
         }}>
           <Field name="qrIntervalSeconds" label="QR refresh interval (seconds)"
             type="number" min="5" max="30" step="1" defaultValue={savedInterval ?? data.qrIntervalSeconds} />
@@ -134,7 +56,7 @@ function AttendanceSettings({ dropboxCallback }) {
   </section>;
 }
 
-function OutletManagement({ outlets, owner, changed }) {
+export function OutletManagement({ outlets, owner, changed }) {
   const [editor, setEditor] = useState(null);
   const [showKioskSetup, setShowKioskSetup] = useState(false);
   const close = () => setEditor(null);
@@ -158,7 +80,7 @@ function OutletManagement({ outlets, owner, changed }) {
       if (!body.effectiveFrom) delete body.effectiveFrom;
       await apiRequest(existing ? `outlets/${existing}` : 'outlets', { body, method: existing ? 'PATCH' : 'POST' });
       close();
-      changed(existing ? 'Outlet updated.' : 'Outlet added.', true);
+      changed(existing ? 'Outlet updated.' : 'Outlet added.', 'outlets', ...attendanceSchedule);
     }}>
       <Field name="name" label="Outlet name" defaultValue={editor.name} maxLength={120} />
       <Field name="timezone" label="Time zone (IANA)" defaultValue={editor.timezone ?? 'Asia/Kolkata'} />
@@ -179,11 +101,11 @@ function OutletManagement({ outlets, owner, changed }) {
   </section>;
 }
 
-function ShiftManagement({ outlets, version, changed }) {
+export function ShiftManagement({ outlets, changed }) {
   const [selected, setSelected] = useState('');
   const [editor, setEditor] = useState(null);
   const outletId = selected || outlets[0]?.id;
-  const shifts = useData(outletId ? `shifts?outletId=${encodeURIComponent(outletId)}` : null, version, true);
+  const shifts = useData(outletId ? `shifts?outletId=${encodeURIComponent(outletId)}` : null, true);
   const close = () => setEditor(null);
   return <section aria-label="Shift management">
     <div className="manage-heading"><h2>Shifts</h2>{outletId && <button className="secondary" onClick={() => setEditor({})}>Add shift</button>}</div>
@@ -195,7 +117,7 @@ function ShiftManagement({ outlets, version, changed }) {
         if (!body.effectiveFrom) delete body.effectiveFrom;
         await apiRequest(editor.id ? `shifts/${editor.id}` : 'shifts', { body, method: editor.id ? 'PATCH' : 'POST' });
         close();
-        changed(editor.id ? 'Shift updated.' : 'Shift added.');
+        changed(editor.id ? 'Shift updated.' : 'Shift added.', 'shifts', ...attendanceSchedule);
       }}>
         <Field name="name" label="Shift name" maxLength={120} defaultValue={editor.name} />
         <Field name="startTime" label="Start time" type="time" defaultValue={editor.startTime ?? ''} />
@@ -210,7 +132,7 @@ function ShiftManagement({ outlets, version, changed }) {
 }
 
 function AssignmentFields({ outlets, outletId, setOutlet, shiftId, existing }) {
-  const shifts = useData(outletId ? `shifts?outletId=${encodeURIComponent(outletId)}` : null, 0, true);
+  const shifts = useData(outletId ? `shifts?outletId=${encodeURIComponent(outletId)}` : null, true);
   return <>
     {!existing && <Field label="Outlet"><Options items={outlets} value={outletId} onChange={event => setOutlet(event.target.value)} /></Field>}
     {outletId && <Result state={shifts} empty="Add a shift in this outlet first.">{items =>
@@ -219,7 +141,7 @@ function AssignmentFields({ outlets, outletId, setOutlet, shiftId, existing }) {
   </>;
 }
 
-function EmployeeManagement({ outlets, owner, version, changed }) {
+export function EmployeeManagement({ outlets, owner, changed }) {
   const [editor, setEditor] = useState(null);
   const [outletId, setOutlet] = useState('');
   const [credentials, setCredentials] = useState(null);
@@ -259,7 +181,7 @@ function EmployeeManagement({ outlets, owner, version, changed }) {
             body.outletId = outletId;
             const data = await apiRequest('employees', { body: { ...body, requestId: requestId(body) } });
             setCredentials({ username: data.employee.username, password: data.temporaryPassword });
-            changed('Employee created.');
+            changed('Employee created.', ...employeeSchedule);
           } else if (editor.mode === 'Edit employee') {
             if (!body.shiftId || body.shiftId === item.shiftId) delete body.shiftId;
             for (const name of ['startTimeOverride', 'endTimeOverride']) {
@@ -269,15 +191,15 @@ function EmployeeManagement({ outlets, owner, version, changed }) {
             }
             if (!body.effectiveFrom || !['shiftId', 'startTimeOverride', 'endTimeOverride'].some(key => key in body)) delete body.effectiveFrom;
             await apiRequest(employee, { body, method: 'PATCH' });
-            changed('Employee updated.');
+            changed('Employee updated.', ...employeeSchedule);
           } else if (editor.mode === 'Delete employee') {
             await apiRequest(employee, { method: 'DELETE' });
-            changed('Employee deleted.');
+            changed('Employee deleted.', ...employeeSchedule, 'devices');
           } else {
             const action = { Deactivate: 'deactivate', Reactivate: 'reactivate', 'Reset password': 'reset-password' }[editor.mode];
             const data = await apiRequest(`${employee}/${action}`, { body });
             if (action === 'reset-password') setCredentials({ username: item.username, password: data.temporaryPassword });
-            changed('Employee account updated.');
+            changed('Employee account updated.', ...employeeSchedule, 'devices');
           }
           close();
         }}>
@@ -295,7 +217,7 @@ function EmployeeManagement({ outlets, owner, version, changed }) {
         {editor.mode === 'Reactivate' && <p>Restore access for this employee?</p>}
         {editor.mode === 'Delete employee' && <p>This ends the employee’s sessions and revokes device access. Their past attendance remains in reports and audit history.</p>}
       </ActionForm>)}
-    <EmployeeDirectory version={version} canDelete={owner} outlets={outlets} onManage={(mode, item) => open({ mode, item })} />
+    <EmployeeDirectory canDelete={owner} outlets={outlets} onManage={(mode, item) => open({ mode, item })} />
   </>;
 }
 
@@ -322,7 +244,7 @@ function ImportEmployees({ outlets, outletId, setOutlet, changed, close }) {
       body: { ...body, requestId: requestId(body) }, file: true, signal: AbortSignal.timeout(180000),
     });
     saveDownload(file, 'Employee_Credentials.xlsx');
-    changed(`${preview.validCount === 1 ? '1 employee was' : preview.validCount + ' employees were'} added. Store the credentials file securely.`);
+    changed(`${preview.validCount === 1 ? '1 employee was' : preview.validCount + ' employees were'} added. Store the credentials file securely.`, ...employeeSchedule);
     close();
   }}>
     <p>{preview.validCount} valid · {preview.invalidCount} invalid. Markora will create accounts from the valid rows only.</p>
@@ -337,15 +259,15 @@ function templateUrl(format) {
   return `${base}/employees/import-template?format=${format}`;
 }
 
-function DeviceManagement({ outlets, version, changed }) {
+export function DeviceManagement({ outlets, changed }) {
   const [outlet, setOutlet] = useState('');
   const [status, setStatus] = useState('PENDING');
   const [selection, setSelection] = useState(null);
   const query = new URLSearchParams();
   if (outlet) query.set('outletId', outlet);
   if (status) query.set('status', status);
-  const devices = useData(`devices?${query}`, version, true);
-  const employees = useData(outlet ? `employees?outletId=${encodeURIComponent(outlet)}` : 'employees', version, true);
+  const devices = useData(`devices?${query}`, true);
+  const employees = useData(outlet ? `employees?outletId=${encodeURIComponent(outlet)}` : 'employees', true);
   const names = new Map((employees.data ?? []).map(item => [item.id, item.fullName]));
   return <section aria-label="Device management">
     <h2>Devices</h2>
@@ -359,7 +281,7 @@ function DeviceManagement({ outlets, version, changed }) {
     {selection && <ActionForm key={`${selection.device.deviceId}/${selection.action}`} title={selection.action === 'approve' ? 'Approve device' : 'Revoke device'}
       submit={selection.action === 'approve' ? 'Approve' : 'Revoke'} onCancel={() => setSelection(null)} onSubmit={async form => {
         await apiRequest(`devices/${selection.device.deviceId}/${selection.action}`, { body: Object.fromEntries(form) });
-        changed(selection.action === 'approve' ? 'Device approved.' : 'Device revoked.');
+        changed(selection.action === 'approve' ? 'Device approved.' : 'Device revoked.', 'devices', 'employees', 'reviews', 'notifications');
         setSelection(null);
       }}>
       <p>{selection.device.deviceLabel} · {names.get(selection.device.employeeId) || 'Employee'}</p>

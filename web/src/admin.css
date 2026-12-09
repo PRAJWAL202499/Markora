@@ -57,7 +57,7 @@
 .admin .manage-nav { padding: 24px 12px; background: var(--rail); border: 0; gap: 24px; }
 .nav-group { display: grid; gap: 3px; }
 .nav-label { margin: 0 10px 5px; padding-bottom: 6px; border-bottom: 1px solid #446458; color: #c3d6ca; font-weight: 600; }
-.admin .manage-nav button {
+.admin .manage-nav a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -65,7 +65,7 @@
   font-weight: 500;
   border-radius: var(--control-radius);
 }
-.admin .manage-nav button:hover { background: #193c2f; color: white; }
+.admin .manage-nav a:hover { background: #193c2f; color: white; }
 .admin .manage-nav [aria-current] { background: var(--rail-selected); color: white; font-weight: 650; border-color: transparent; box-shadow: inset 3px 0 var(--mint); }
 .admin .manage-nav [aria-current] svg { color: #acebbb; }
 .admin-icon { flex: none; }
@@ -104,7 +104,7 @@
 }
 .admin .accent-action:hover:not(:disabled), .admin .manage-panel form > .actions > button:first-child:hover:not(:disabled) { background: var(--green-hover); }
 .admin :is(button, a, input, select, .table-scroll):focus-visible { outline: 3px solid #398668; outline-offset: 2px; }
-.admin .manage-nav button:focus-visible { outline-color: #b7efcc; }
+.admin .manage-nav a:focus-visible { outline-color: #b7efcc; }
 .admin :is(.directory, .table-scroll, .manage-panel) {
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -221,7 +221,7 @@
   .admin .manage-nav { flex-flow: row wrap; padding: 10px 14px; gap: 4px; }
   .admin .nav-group { display: contents; }
   .admin .nav-label { display: none; }
-  .admin .manage-nav button { min-height: 38px; padding: 6px 10px; gap: 7px; }
+  .admin .manage-nav a { min-height: 38px; padding: 6px 10px; gap: 7px; }
 }
 @media (max-width: 760px) {
   .admin .dashboard-header { grid-template-columns: 1fr auto auto; padding: 12px 16px; gap: 8px 12px; }

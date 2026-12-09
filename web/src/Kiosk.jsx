@@ -7,13 +7,11 @@ export function KioskAdmin({ outlets, changed }) {
   const [outletId, setOutlet] = useState('');
   const [command, setCommand] = useState(null);
   const [issued, setIssued] = useState(null);
-  const [version, setVersion] = useState(0);
-  const list = useData(outletId ? `kiosks?outletId=${encodeURIComponent(outletId)}` : 'kiosks', version);
+  const list = useData(outletId ? `kiosks?outletId=${encodeURIComponent(outletId)}` : 'kiosks');
 
   function finish(notice) {
     setCommand(null);
-    setVersion(value => value + 1);
-    changed(notice);
+    changed(notice, 'kiosks');
   }
 
   return <section aria-label="Kiosk management">

@@ -1,5 +1,13 @@
 # Web and mobile progress
 
+## P1 — React routing and public website foundation
+
+- Added the public homepage, dashboard access selection, shared sign-in, registration and Android download routes. The homepage checks for a session when the user opens dashboard access.
+- Moved the existing admin pages into nested dashboard routes under a shared header and sidebar. Kept role restrictions, recovery and verification links, kiosk access and legacy Dropbox settings URLs. The dashboard caches GET results within the signed-in workspace and refreshes affected data after successful writes. Fixed the forced-password-change redirect to retain its success notice and the original dashboard URL.
+- `npm.cmd run build` and `npm.cmd test` passed (4/4 cache tests). The isolated P1 tree also built successfully. Headless Chrome (`node headless-fixture.mjs <dist>`) passed seven groups against the local API fixture covering public pages, deep links, refreshes, Back/Forward, role restrictions, sign-in, registration, recovery, kiosk, Dropbox links and cache invalidation. The local rewrite fixture (`node check-fixture-routes.mjs <dist>`) passed 14/14 SPA and API precedence assertions.
+- Changed the React entry point, route and layout components, dashboard and recovery components, styles, cache tests, package files, environment example and deployment instructions. P1 uses the existing REST v1 contract.
+- Next is hosted smoke verification once the Render Static Site has the documented fallback after its API proxy. Publish the Android download URL with `VITE_ANDROID_DOWNLOAD_URL`. See [web deployment instructions](README.md).
+
 - Branch: feature/b1-login. Imported the updated backend and shared contract from the supplied archive in b1563b4. Existing client files were preserved.
 - B1: responsive React sign-in with the desktop Saya Enterprises banner, organization registration and returned organization code, forced password change, role-appropriate dashboard and searchable, paginated employee directory. Flutter Android scaffold and employee sign-in, forced password change, secure token storage, session restoration and logout.
 - Web setup: npm ci and npm run dev from web/. Copy .env.example if needed. With local Express use VITE_API_BASE_URL=http://localhost:3000/api/v1 and set WEB_ORIGIN=http://localhost:5173 in the backend.

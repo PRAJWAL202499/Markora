@@ -1,38 +1,41 @@
-import React, { cloneElement, useEffect, useId, useRef, useState } from 'react';
+import React, { cloneElement, createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { apiRequest } from './auth.js';
+import { createDataCache, emptyQuery } from './dataCache.js';
+
+const DashboardDataContext = createContext(null);
 
 export function message(error) {
   return Object.values(error.fields ?? {}).join(' ') ||
     (error.status ? error.message : 'Could not reach the service. Try again.');
 }
 
-export function useData(path, version = 0, allPages = false) {
-  const [state, setState] = useState({});
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (!path) return undefined;
-    const controller = new AbortController();
-    setState({});
-    async function load() {
-      const options = { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) };
-      if (!allPages) return apiRequest(path, options);
-      const separator = path.includes('?') ? '&' : '?';
-      const items = [];
-      for (let page = 1; ; page++) {
-        const data = await apiRequest(`${path}${separator}page=${page}&pageSize=100`, options);
-        items.push(...data.items);
-        if (!data.items.length || items.length >= data.total) return items;
-      }
-    }
-    load().then(data => {
-      if (!controller.signal.aborted) setState({ data, path });
-    }).catch(error => {
-      if (!controller.signal.aborted) setState({ error: message(error), path });
-    });
-    return () => controller.abort();
-  }, [path, version, retry, allPages]);
-  const result = state.path === path ? state : {};
-  return { ...result, retry: () => setRetry(value => value + 1) };
+async function readData(path, allPages, signal) {
+  const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) };
+  if (!allPages) return apiRequest(path, options);
+  const separator = path.includes('?') ? '&' : '?';
+  const items = [];
+  for (let page = 1; ; page++) {
+    const data = await apiRequest(`${path}${separator}page=${page}&pageSize=100`, options);
+    items.push(...data.items);
+    if (!data.items.length || items.length >= data.total) return items;
+  }
+}
+
+export function DashboardDataProvider({ children }) {
+  const [cache] = useState(() => createDataCache(readData));
+  useEffect(() => () => cache.clear(), [cache]);
+  return <DashboardDataContext.Provider value={cache}>{children}</DashboardDataContext.Provider>;
+}
+
+export function useDashboardData() {
+  return useContext(DashboardDataContext);
+}
+
+export function useData(path, allPages = false) {
+  const cache = useDashboardData();
+  const query = path ? cache.query(path, allPages) : emptyQuery;
+  const { data, error } = useSyncExternalStore(query.subscribe, query.getSnapshot);
+  return { data, error: error && message(error), retry: query.retry };
 }
 
 export function Result({ state, empty, children }) {

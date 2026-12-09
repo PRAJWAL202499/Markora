@@ -1,22 +1,9 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router';
 import { authRequest } from './auth.js';
 import { ActionForm, message } from './ManagementUi.jsx';
 
-export function readRecoveryLink() {
-  const url = new URL(location.href);
-  const action = url.pathname === '/' ? url.searchParams.get('auth') : url.pathname.slice(1);
-  if (action !== 'verify-email' && action !== 'reset-password') return null;
-  const token = new URLSearchParams(url.hash.slice(1)).get('token');
-  if (url.hash) {
-    url.hash = '';
-    url.pathname = '/';
-    url.searchParams.delete('auth');
-    history.replaceState(history.state, '', url);
-  }
-  return { action, token };
-}
-
-export function RecoveryForm({ action, token, onBack }) {
+export function RecoveryForm({ action, token }) {
   const forgot = action === 'forgot-password';
   const verify = action === 'verify-email';
   const title = forgot ? 'Recover your account' : verify ? 'Verify recovery email' : 'Reset password';
@@ -82,9 +69,8 @@ export function RecoveryForm({ action, token, onBack }) {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Working…' : submitLabel}</button>
       </form>}
-    {onBack ? <button className="text-action" onClick={onBack}>Back to sign in</button>
-      : <a className="text-action" href="/">Back to sign in</a>}
-    {action === 'reset-password' && !done && <p><a href="/?auth=forgot-password">Request a new reset link</a></p>}
+    <Link className="text-action" to="/login">Back to sign in</Link>
+    {action === 'reset-password' && !done && <p><Link to="/forgot-password">Request a new reset link</Link></p>}
   </>;
 }
 

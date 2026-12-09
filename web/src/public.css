@@ -1,0 +1,45 @@
+.public-site {
+  min-height: 100svh;
+  background: var(--canvas);
+}
+
+.public-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px clamp(20px, 6vw, 88px);
+  background: var(--rail);
+  color: #f6f4e9;
+}
+
+.public-header a, .brand .wordmark {
+  color: inherit;
+}
+
+.public-header .wordmark, .brand .wordmark {
+  text-decoration: none;
+}
+
+.public-content {
+  width: min(100%, 920px);
+  margin: auto;
+  padding: clamp(52px, 12vh, 144px) clamp(24px, 6vw, 84px);
+}
+
+.public-content p {
+  max-width: 55ch;
+  margin: 18px 0 24px;
+  color: var(--subtle);
+  line-height: 1.6;
+}
+
+.public-content p.error {
+  color: #89251e;
+}
+
+.public-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

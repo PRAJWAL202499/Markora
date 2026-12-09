@@ -24,6 +24,8 @@ const punchTime = (value, timezone) => value ? new Date(value).toLocaleString('e
   dateStyle: 'medium', timeStyle: 'short', timeZone: timezone,
 }) : '—';
 
+const attendanceData = ['attendance', 'attendance/audit', 'reviews', 'notifications', 'reports/monthly', 'exports', 'dropbox/status'];
+
 export function queryPath(path, filters, page) {
   const entries = Object.entries(filters).filter(([, value]) => value !== '');
   if (page) entries.push(['page', page], ['pageSize', 25]);
@@ -76,7 +78,7 @@ function Correction({ target, employees, close, changed }) {
         : 'attendance/' + (target.employeeId || employeeId) + '/' + (target.workDate || workDate);
       await apiRequest(path, { method: review ? 'POST' : 'PATCH', body: { ...body, requestId: requestId(body) } });
       close();
-      changed(review ? 'Attendance review resolved.' : 'Attendance correction saved.');
+      changed(review ? 'Attendance review resolved.' : 'Attendance correction saved.', ...attendanceData);
     }}>
     {target.employeeId ? <p>{employee?.fullName ?? 'Employee'} · {target.workDate}</p>
       : <>
@@ -107,7 +109,7 @@ function DeviceReview({ review, close, changed }) {
     if (decision === 'revoke' && !reason?.trim()) throw { status: 400, message: 'Enter a reason for revocation.' };
     await apiRequest('devices/' + review.deviceId + '/' + decision, { body: decision === 'revoke' ? { reason } : {} });
     close();
-    changed(decision === 'approve' ? 'Device approved.' : 'Device revoked.');
+    changed(decision === 'approve' ? 'Device approved.' : 'Device revoked.', 'devices', 'employees', 'reviews', 'notifications');
   }}>
     <p>Approving this device replaces any previously approved device for the employee.</p>
     <Field label="Device decision"><select name="decision" required defaultValue="">
@@ -125,7 +127,7 @@ function AuditSnapshot({ record }) {
   </>;
 }
 
-export function AttendanceRecords({ outlets, version, changed, reviews }) {
+export function AttendanceRecords({ outlets, changed, reviews }) {
   const [outletId, setOutlet] = useState('');
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState(null);
@@ -134,15 +136,15 @@ export function AttendanceRecords({ outlets, version, changed, reviews }) {
   const [workDate, setWorkDate] = useState('');
   const [reviewState, setReviewState] = useState('OPEN');
   const scoped = outletId ? 'employees?outletId=' + outletId : 'employees';
-  const people = useData(scoped, version, true);
+  const people = useData(scoped, true);
   const filters = reviews ? { outletId, status: reviewState } : { outletId, from: workDate, to: workDate };
-  const records = useData(queryPath(reviews ? 'reviews' : 'attendance', filters, page), version);
+  const records = useData(queryPath(reviews ? 'reviews' : 'attendance', filters, page));
   const auditData = useData(audit ? queryPath('attendance/audit', {
     employeeId: audit.employeeId, from: audit.workDate, to: audit.workDate,
-  }, auditPage) : null, version);
+  }, auditPage) : null);
   const reviewRecord = useData(editor?.attendanceId ? queryPath('attendance', {
     employeeId: editor.employeeId, from: editor.workDate, to: editor.workDate,
-  }, 1) : null, version);
+  }, 1) : null);
   const employees = people.data ?? [];
   const names = new Map(employees.map(employee => [employee.id, employee.fullName]));
   const outletNames = new Map(outlets.map(outlet => [outlet.id, outlet.name]));
@@ -208,15 +210,15 @@ export function AttendanceRecords({ outlets, version, changed, reviews }) {
   </section>;
 }
 
-export function BulkAttendance({ outlets, version, changed }) {
+export function BulkAttendance({ outlets, changed }) {
   const [outletId, setOutlet] = useState(outlets.length === 1 ? outlets[0].id : '');
   const [shiftId, setShift] = useState('');
   const [selection, setSelection] = useState('all');
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
   const requestId = useRequestId();
-  const shifts = useData(outletId ? 'shifts?outletId=' + outletId : null, version, true);
-  const employees = useData(outletId && selection === 'selected' ? queryPath('employees', { outletId }) : null, version, true);
+  const shifts = useData(outletId ? 'shifts?outletId=' + outletId : null, true);
+  const employees = useData(outletId && selection === 'selected' ? queryPath('employees', { outletId }) : null, true);
   const names = new Map((preview?.items ?? []).map(item => [item.employeeId, item.fullName]));
   return <section aria-label="Bulk attendance">
     <div className="manage-heading"><h2>Bulk attendance</h2></div>
@@ -264,7 +266,7 @@ export function BulkAttendance({ outlets, version, changed }) {
           const saved = await apiRequest('attendance/bulk/confirm', { body: { ...body, requestId: requestId(body) } });
           setResult({ ...saved, names });
           setPreview(null);
-          changed('Bulk attendance processed.');
+          changed('Bulk attendance processed.', ...attendanceData);
         }}>
         <p>Apply this status to the eligible employees listed above. Existing check-in and check-out times will stay the same.</p>
       </ActionForm>}
