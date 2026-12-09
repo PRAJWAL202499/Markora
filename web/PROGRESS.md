@@ -1,5 +1,14 @@
 # Web and mobile progress
 
+## P4 — Dashboard access and authentication redesign
+
+- Open Dashboard checks the current session on selection. Admins go straight to their scoped workspace, while visitors without an admin session get the three access options. The public homepage and access chooser make no passive API requests.
+- Redesigned sign-in, organization registration, recovery, verification and required password change. Registration displays a copyable code and explains email verification. Numeric and legacy codes travel as strings. The existing REST v1 contract, password rules, session and kiosk cookies, and dashboard cache are reused.
+- Updated `src/{AuthRoutes.jsx,AuthUi.jsx,PublicPages.jsx,Recovery.jsx,Workspace.jsx,account.css,auth.js,authDestinations.js,public.css,styles.css}`, `src/home/HomePage.jsx`, `test/auth-destinations.test.js` and this log. The homepage change also guards against loading scroll motion after the visitor leaves.
+- `npm.cmd run build` and `npm.cmd test` passed on the isolated P4 revision (12/12). The working tree also passed `npm.cmd run build -- --outDir node_modules/.markora-p4/working-dist` and `npm.cmd test` (12/12). Vite still reports React Router’s existing nonfatal `use client` warning.
+- Chrome local fixtures passed at six auth widths and nine homepage widths. Verified navigation and reduced motion, both admin roles, leading-zero code copying and legacy sign-in, verification and reset links, required password changes and deep-link restoration, expired sessions, logout, kiosk, Dropbox return URLs, cache reuse and invalidation, and both APK states. The local Render-style proxy passed 14 SPA and two API precedence checks. From `web/node_modules/.markora-p4`, ran `node check-browser.mjs candidate/web/dist candidate/web/verified-dist`, `node check-browser.mjs working-dist candidate/web/verified-dist` and `node story/check-browser.mjs candidate/web/dist candidate/web/verified-dist`.
+- Next is hosted smoke verification. Publish the web build to the Render Static Site with the `/api/v1/*` proxy first and the `/*` → `/index.html` rewrite last. After deployment, check direct routes, same-origin sign-in, kiosk and the hosted mail links. The APK remains unavailable until a signed release is published and its asset URL is configured in `VITE_ANDROID_DOWNLOAD_URL`. See [Render setup](README.md#render-static-site).
+
 ## P3 — Scroll-driven story and Android download
 
 - Added homepage-only GSAP and ScrollTrigger sequences, reading progress, and desktop pins for setup and reporting. Setup steps, rotating sample QR check-in and checkout, and review decisions work locally. Review outcomes update the sample report, which illustrates report generation and Dropbox sync.

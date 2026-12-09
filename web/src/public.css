@@ -13,11 +13,11 @@
   color: #f6f4e9;
 }
 
-.public-header a, .brand .wordmark {
+.public-header a {
   color: inherit;
 }
 
-.public-header .wordmark, .brand .wordmark {
+.public-header .wordmark {
   text-decoration: none;
 }
 
@@ -32,16 +32,6 @@
   margin: 18px 0 24px;
   color: var(--subtle);
   line-height: 1.6;
-}
-
-.public-content p.error {
-  color: #89251e;
-}
-
-.public-access {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
 }
 
 .android-download {

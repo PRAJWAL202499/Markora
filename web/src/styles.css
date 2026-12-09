@@ -22,16 +22,6 @@ button { cursor: pointer; }
 button:disabled { cursor: wait; }
 button:focus-visible, input:focus-visible { outline: 2px solid #286b4e; outline-offset: 3px; }
 
-.layout { display: grid; grid-template-columns: minmax(320px, 42fr) minmax(0, 58fr); min-height: 100svh; }
-.brand {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 48px;
-  padding: clamp(32px, 5vw, 84px);
-  background: var(--rail);
-  color: #f6f4e9;
-}
 .wordmark { display: flex; align-items: center; gap: 13px; font-size: 31px; font-weight: 700; letter-spacing: -.065em; }
 .mark {
   width: 24px;
@@ -40,10 +30,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #286b4e; outline-
   background: var(--mint);
   clip-path: polygon(0 100%, 0 42%, 24% 14%, 50% 44%, 76% 14%, 100% 42%, 100% 100%, 76% 100%, 76% 53%, 50% 83%, 24% 53%, 24% 100%);
 }
-.brand-footer { margin: 0; padding-top: 18px; border-top: 1px solid #527165; font-size: .85rem; color: #d4e0d6; }
-
-.workspace { display: grid; place-items: center; padding: clamp(28px, 6vw, 104px); }
-.content { width: min(100%, 416px); }
 h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); font-weight: 680; letter-spacing: -.055em; line-height: 1.1; }
 header p, .help { color: var(--subtle); line-height: 1.5; }
 header p { margin: 12px 0 0; }
@@ -100,11 +86,7 @@ input:hover, input:focus { border-color: #57816b; }
 .error { margin: 0; padding-left: 12px; border-left: 2px solid #a93027; color: #89251e; line-height: 1.5; }
 .session-action { margin-top: 24px; }
 @media (max-width: 720px) {
-  .layout { display: block; }
-  .brand { padding: 24px max(24px, calc((100vw - 416px) / 2)); }
-  .brand-footer { display: none; }
   .wordmark { font-size: 28px; }
-  .workspace { padding: 40px 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -112,7 +94,6 @@ input:hover, input:focus { border-color: #57816b; }
 
 .notice { padding: 12px; background: #e8eee3; overflow-wrap: anywhere; }
 .text-action { display: inline-block; margin-top: 14px; padding: 8px 0; border: 0; background: transparent; color: var(--green); text-decoration: underline; }
-.auth-actions { display: flex; flex-wrap: wrap; column-gap: 18px; }
 .dashboard { min-height: 100svh; background: var(--canvas); }
 .dashboard-header { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; padding: 14px clamp(16px, 4vw, 56px); background: var(--rail); color: #f6f4e9; }
 .dashboard-header .wordmark { font-size: 26px; margin-right: auto; }

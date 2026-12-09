@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { androidRelease } from '../androidRelease.js';
+import { DashboardAccessLink, useDashboardAccess } from '../AuthRoutes.jsx';
 import {
   AndroidPreview, BeforePreview, HeroPreview, IllustrationIcon, OrganizationPreview,
   ReportPreview, ReviewPreview, ScanPreview, Wordmark,
@@ -15,7 +16,7 @@ function chapterFragment() {
   return document.getElementById(window.location.hash.slice(1));
 }
 
-function HomeNavigation() {
+function HomeNavigation({ dashboardAccess }) {
   return <header className="home-header">
     <div className="home-wrap home-nav-layout">
       <a className="home-nav-brand" href="#top" aria-label="Markora home"><Wordmark /></a>
@@ -24,7 +25,7 @@ function HomeNavigation() {
         <a href="#how-it-works">How It Works</a>
         <a href="#download">Download</a>
       </nav>
-      <Link className="home-button home-button-primary home-nav-action" to="/access">Open Dashboard</Link>
+      <DashboardAccessLink className="home-button home-button-primary home-nav-action" {...dashboardAccess} />
     </div>
     <div className="home-reading-progress" aria-hidden="true" />
   </header>;
@@ -38,6 +39,7 @@ function ChapterLabel({ number, title }) {
 
 export function HomePage() {
   const home = useRef(null);
+  const dashboardAccess = useDashboardAccess();
   const [setupStep, setSetupStep] = useState(2);
   const [reportStep, setReportStep] = useState(2);
   const [reviewOutcome, setReviewOutcome] = useState(null);
@@ -62,11 +64,12 @@ export function HomePage() {
       }
 
       const motion = await import('./storyMotion.js').catch(() => null);
-      if (!motion || request !== generation) return;
+      const root = home.current;
+      if (!motion || request !== generation || !root) return;
       const target = chapterFragment();
-      const headerHeight = home.current.querySelector('.home-header').offsetHeight;
+      const headerHeight = root.querySelector('.home-header').offsetHeight;
       const atTarget = target && Math.abs(target.getBoundingClientRect().top - headerHeight) <= 2;
-      stopMotion = motion.mountStoryMotion(home.current, setSetupStep, setReportStep);
+      stopMotion = motion.mountStoryMotion(root, setSetupStep, setReportStep);
       // A desktop pin can add scroll space before an already aligned chapter link.
       if (atTarget) target.scrollIntoView();
     }
@@ -82,7 +85,7 @@ export function HomePage() {
 
   return <div className="markora-home" id="top" ref={home}>
     <a className="home-skip-link" href="#home-content">Skip to content</a>
-    <HomeNavigation />
+    <HomeNavigation dashboardAccess={dashboardAccess} />
     <main id="home-content" tabIndex={-1}>
       <section className="home-hero home-wrap" aria-labelledby="home-title">
         <div className="home-hero-copy">
@@ -183,7 +186,7 @@ export function HomePage() {
           <h2 id="final-title">One workforce. <em>One Markora.</em></h2>
           <div className="home-actions">
             <Link className="home-button home-button-primary" to="/register">Create Organization</Link>
-            <Link className="home-button home-button-outline" to="/access">Open Dashboard</Link>
+            <DashboardAccessLink className="home-button home-button-outline" {...dashboardAccess} />
           </div>
         </div>
       </section>

@@ -1,76 +1,63 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { authRequest } from './auth.js';
-import { ActionForm, message } from './ManagementUi.jsx';
+import { ActionForm } from './ManagementUi.jsx';
+import { AuthField, organizationCodeError, passwordLengthError, useAuthForm } from './AuthUi.jsx';
 
-export function RecoveryForm({ action, token }) {
+export function RecoveryForm({ action, token, onReset }) {
   const forgot = action === 'forgot-password';
   const verify = action === 'verify-email';
-  const title = forgot ? 'Recover your account' : verify ? 'Verify recovery email' : 'Reset password';
+  const reset = !forgot && !verify;
+  const title = forgot ? 'Recover your account' : verify ? 'Verify your recovery email' : 'Reset password';
   const submitLabel = forgot ? 'Send recovery link' : verify ? 'Verify email' : 'Reset password';
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const missing = !forgot && !token;
-  const success = forgot ? 'If the details match an eligible account, a recovery link will be sent.'
-    : verify ? 'Recovery email verified.' : 'Password reset. Sign in with your new password.';
-
-  async function submit(event) {
-    event.preventDefault();
-    if (busy || missing || done) return;
-    setError('');
-    const fields = new FormData(event.currentTarget);
-    const newPassword = fields.get('newPassword');
-    if (action === 'reset-password') {
-      const length = [...newPassword].length;
-      if (length < 15 || length > 128) {
-        setError('Use 15–128 characters.');
-        return;
-      }
-    }
-    const body = forgot ? {
-      organizationCode: fields.get('organizationCode').trim(),
-      email: fields.get('email').trim(),
-    } : verify ? { token } : { token, newPassword };
-    setBusy(true);
-    try {
-      await authRequest(action, { body });
+  const [invalid, setInvalid] = useState('');
+  const linkError = invalid || (!forgot && !token && 'This link is incomplete. Open the full link from your email.');
+  const doneTitle = forgot ? 'Check your inbox' : verify ? 'Recovery email verified' : 'Password reset';
+  const success = forgot ? 'If the details match an eligible super-admin account, you’ll receive a reset link. Check your inbox and spam folder.'
+    : verify ? 'You can now use this address to reset your super-admin password.' : 'Sign in with your new password.';
+  const { busy, fields, message, submit } = useAuthForm(action, {
+    prepare: values => forgot ? {
+      organizationCode: values.organizationCode.trim(), email: values.email.trim(),
+    } : verify ? { token } : { token, newPassword: values.newPassword },
+    validate: body => forgot ? { organizationCode: organizationCodeError(body.organizationCode) }
+      : reset ? { newPassword: passwordLengthError(body.newPassword, 15) } : {},
+    onSuccess: () => {
       setDone(true);
-    } catch (failure) {
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+      if (reset) onReset();
+    },
+    onFailure: failure => {
+      if (!failure.fields?.token) return false;
+      setInvalid(failure.fields.token);
+      return true;
+    },
+  });
 
   return <>
     <header>
-      <h1 id="page-title">{title}</h1>
-      {!done && !missing && <p>{forgot ? 'For super admins. Enter your organization code and verified recovery email.'
-        : verify ? 'Confirm this email for your Markora account.' : 'Choose a new password, then sign in again.'}</p>}
+      <h1 id="page-title">{done ? doneTitle : linkError ? (verify ? 'Verification link unavailable' : 'Reset link unavailable') : title}</h1>
+      {!done && !linkError && <p>{forgot ? 'Super admins can reset a password using the organization code and verified recovery email.'
+        : verify ? 'Confirm this address so you can use it to recover your account.' : 'Choose a new password for your super-admin account.'}</p>}
     </header>
     {done ? <p className="notice" role="status">{success}</p>
-      : missing ? <p className="error" role="alert">This link is missing its token. Open the link from the email again.</p>
-      : <form aria-busy={busy} onSubmit={submit}>
+      : linkError ? <p className="error auth-error" role="alert">{linkError}</p>
+      : <form className="auth-form" aria-busy={busy} onSubmit={submit}>
         {forgot && <>
-          <div className="field">
-            <label htmlFor="recovery-code">Organization code</label>
-            <input id="recovery-code" name="organizationCode" spellCheck={false} autoCapitalize="none" required />
-          </div>
-          <div className="field">
-            <label htmlFor="recovery-email">Recovery email</label>
-            <input id="recovery-email" name="email" type="email" autoComplete="email" maxLength={254} required />
-          </div>
+          <AuthField id="recovery-code" name="organizationCode" label="Organization code" error={fields.organizationCode}
+            spellCheck={false} autoCapitalize="none" />
+          <AuthField id="recovery-email" name="email" label="Recovery email" error={fields.email}
+            type="email" autoComplete="email" maxLength={254} />
         </>}
-        {!forgot && !verify && <div className="field">
-          <label htmlFor="reset-password">New password (15–128 characters)</label>
-          <input id="reset-password" name="newPassword" type="password" autoComplete="new-password" required />
-        </div>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {reset && <AuthField id="reset-password" name="newPassword" label="New password" hint="Use 15–128 characters."
+          error={fields.newPassword} type="password" autoComplete="new-password" />}
+        {message && <p className="error" role="alert">{message}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Working…' : submitLabel}</button>
       </form>}
-    <Link className="text-action" to="/login">Back to sign in</Link>
-    {action === 'reset-password' && !done && <p><Link to="/forgot-password">Request a new reset link</Link></p>}
+    {verify && linkError && <p className="help">Sign in as the super admin and resend verification from Settings.</p>}
+    <div className="auth-links">
+      <Link className={done ? 'primary auth-link-primary' : 'text-action'} to="/login">{done ? 'Continue to sign in' : 'Back to sign in'}</Link>
+      {reset && !done && <Link className="text-action" to="/forgot-password">Request a new reset link</Link>}
+    </div>
   </>;
 }
 

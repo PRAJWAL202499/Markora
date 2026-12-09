@@ -1,67 +1,58 @@
 import React, { useEffect, useState } from 'react';
-import { authRequest } from './auth.js';
-
 import { AdminIcon, StatusBadge } from './AdminVisuals.jsx';
 import { useData } from './ManagementUi.jsx';
+import { AuthField, passwordLengthError, useAuthForm } from './AuthUi.jsx';
 
 export function AccountForm({ mode, role, onDone }) {
   const register = mode === 'register';
   const minimum = register || (role && role !== 'EMPLOYEE') ? 15 : 10;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event) {
-    event.preventDefault();
-    if (busy) return;
-    const body = Object.fromEntries(new FormData(event.currentTarget));
-    if (register) {
-      for (const field of ['organizationName', 'username', 'email']) body[field] = body[field].trim();
-      // Registration still requires an initial value. Super admins can change it in Settings.
-      body.lateAllowanceMinutes = 15;
-    }
-    const length = [...body[register ? 'password' : 'newPassword']].length;
-    if (length < minimum || length > 128) {
-      setError(`Use ${minimum}–128 characters.`);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      const data = await authRequest(register ? 'register' : 'change-password', { body });
-      onDone(data);
-    } catch (failure) {
-      setError(Object.values(failure.fields ?? {}).join(' ') || (failure.status ? failure.message : 'Could not reach the service. Try again.'));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const passwordName = register ? 'password' : 'newPassword';
+  const passwordHint = register || role ? `Use ${minimum}–128 characters.`
+    : 'Use 15–128 characters for an admin password or 10–128 characters for an employee password.';
+  const { busy, fields, message, submit } = useAuthForm(register ? 'register' : 'change-password', {
+    prepare: values => register ? {
+      organizationName: values.organizationName.trim(),
+      username: values.username.trim(),
+      email: values.email.trim(),
+      password: values.password,
+      // Registration needs an initial value. Super admins can change it in Settings.
+      lateAllowanceMinutes: 15,
+    } : values,
+    validate: body => ({
+      ...(register && {
+        organizationName: body.organizationName ? undefined : 'Enter your organization name.',
+        username: /^[a-z0-9._-]{1,64}$/i.test(body.username) ? undefined : 'Use 1–64 letters, numbers, dots, underscores or hyphens.',
+      }),
+      [passwordName]: passwordLengthError(body[passwordName], minimum) ||
+        (!register && body.currentPassword === body.newPassword ? 'Choose a different password.' : undefined),
+    }),
+    onSuccess: onDone,
+  });
 
   return (
     <>
       <header>
-        <h1 id="page-title">{register ? 'Register organization' : 'Change password'}</h1>
-        <p>{register ? 'Create your organization and its first super-admin account.' : 'Choose a new password to continue.'}</p>
+        <h1 id="page-title">{register ? 'Create an organization' : 'Change your password'}</h1>
+        <p>{register ? 'Set up a Markora workspace and its first super-admin account.'
+          : 'Choose a new password. You’ll sign in again before continuing.'}</p>
       </header>
-      <form onSubmit={submit} aria-busy={busy}>
+      <form className="auth-form" onSubmit={submit} aria-busy={busy}>
         {register ? <>
-          <Field name="organizationName" label="Organization name" maxLength={120} autoComplete="organization" />
-          <Field name="username" label="Administrator username" pattern="[A-Za-z0-9._\-]{1,64}" autoComplete="username" />
-          <Field name="email" label="Recovery email" type="email" maxLength={254} autoComplete="email" />
-        </> : <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" />}
-        <Field name={register ? 'password' : 'newPassword'}
-          label={register || role ? `New password (at least ${minimum} characters)` : 'New password'}
-          type="password" autoComplete="new-password" />
-        {error && <p className="error" role="alert">{error}</p>}
+          <AuthField name="organizationName" label="Organization name" error={fields.organizationName} maxLength={120} autoComplete="organization" />
+          <AuthField name="username" label="Administrator username" error={fields.username} autoComplete="username"
+            autoCapitalize="none" spellCheck={false} />
+          <AuthField name="email" label="Recovery email" error={fields.email} type="email" maxLength={254} autoComplete="email" />
+        </> : <AuthField name="currentPassword" label="Current password" error={fields.currentPassword}
+          type="password" autoComplete="current-password" />}
+        <AuthField name={passwordName} label={register ? 'Password' : 'New password'} hint={passwordHint}
+          error={fields[passwordName]} type="password" autoComplete="new-password" />
+        {message && <p className="error" role="alert">{message}</p>}
         <button className="primary" disabled={busy}>
-          {busy ? 'Saving…' : register ? 'Create organization' : 'Change password'}
+          {register ? (busy ? 'Creating organization…' : 'Create organization') : (busy ? 'Changing password…' : 'Change password')}
         </button>
       </form>
     </>
   );
-}
-
-function Field({ name, label, ...props }) {
-  return <div className="field"><label htmlFor={name}>{label}</label><input id={name} name={name} required {...props} /></div>;
 }
 
 export function EmployeeDirectory({ outlets = [], onManage, canDelete }) {

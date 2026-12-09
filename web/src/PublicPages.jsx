@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router';
-import { dashboardDestination, SessionStatus, useSession } from './AuthRoutes.jsx';
+import React, { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
+import { useDashboardAccess } from './AuthRoutes.jsx';
+import { AccountHeader, OutletMap } from './AuthUi.jsx';
 import { androidRelease } from './androidRelease.js';
 import { AndroidPreview, IllustrationIcon } from './home/AttendanceIllustrations.jsx';
 
@@ -16,28 +17,54 @@ function PublicPage({ children, contentClass = '' }) {
   </div>;
 }
 
-export function AccessPage() {
-  const { session, check } = useSession();
-  const [started, setStarted] = useState(false);
-  useEffect(() => {
-    check();
-    setStarted(true);
-  }, [check]);
+const accessOptions = [
+  { title: 'Super Admin', description: 'Manage your entire organization, outlets and workforce.', icon: 'overview', to: '/login?access=organization' },
+  { title: 'Outlet Admin', description: 'Manage employees and attendance at your assigned outlet.', icon: 'outlet', to: '/login?access=outlet' },
+  { title: 'Create a New Organization', description: 'Set up your own Markora workspace.', icon: 'people', to: '/register' },
+];
 
-  if (started && session.status === 'ready' && session.user) {
-    return <Navigate replace to={session.user.mustChangePassword ? '/change-password' : dashboardDestination(session.user)} />;
-  }
-  return <PublicPage>
-    <h1>Open Dashboard</h1>
-    {started && session.status === 'ready' ? <>
-      <p>Choose the type of administrator account you use.</p>
-      <div className="public-access">
-        <Link className="secondary link-button" to="/login?access=organization">Organization administrator</Link>
-        <Link className="secondary link-button" to="/login?access=outlet">Outlet administrator</Link>
+export function AccessPage() {
+  const { search, state } = useLocation();
+  const { open, busy } = useDashboardAccess();
+  // This entry also supports opening the homepage link in a new tab.
+  const checkingLink = new URLSearchParams(search).get('open') === 'dashboard';
+  useEffect(() => {
+    if (checkingLink) void open(true);
+  }, [checkingLink, open]);
+
+  const downloadLabel = <><IllustrationIcon name="download" /> Download Android app</>;
+  return <div className="account-site">
+    <AccountHeader showAccess={false} />
+    <main className="account-wrap account-access">
+      <div>
+        <header>
+          <h1>Open Dashboard</h1>
+          <p>Choose how you use Markora.</p>
+        </header>
+        {checkingLink || busy ? <p role="status">Checking session…</p> : <>
+          {state?.sessionUnavailable && <div className="notice">
+            <span role="alert">Could not check your session. Try again or choose an account to sign in.</span>
+            {' '}<button className="text-action" type="button" onClick={() => void open(true)}>Retry</button>
+          </div>}
+          {state?.notice && <p className="notice" role="status">{state.notice}</p>}
+          <ul className="access-options">
+            {accessOptions.map(({ title, description, icon, to }) => <li key={to}>
+              <Link to={to}>
+                <span className="access-option-icon"><IllustrationIcon name={icon} /></span>
+                <span><strong>{title}</strong><span className="access-option-description">{description}</span></span>
+              </Link>
+            </li>)}
+          </ul>
+        </>}
+        <div className="access-download">
+          <span>For employees</span>
+          {androidRelease ? <a className="text-action" href={androidRelease.url}>{downloadLabel}</a>
+            : <Link className="text-action" to="/download">{downloadLabel}</Link>}
+        </div>
       </div>
-      <Link className="text-action" to="/register">Register an organization</Link>
-    </> : <SessionStatus />}
-  </PublicPage>;
+      <OutletMap />
+    </main>
+  </div>;
 }
 
 export function DownloadPage() {

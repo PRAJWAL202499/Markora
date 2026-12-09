@@ -1,9 +1,11 @@
-import React, { createContext, startTransition, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { authRequest } from './auth.js';
+import { authRequest, sessionEvents } from './auth.js';
 import { AccountForm } from './Workspace.jsx';
 import { RecoveryForm } from './Recovery.jsx';
 import { AdminIcon } from './AdminVisuals.jsx';
+import { dashboardAccessDestination, dashboardDestination } from './authDestinations.js';
+import { AuthField, AuthLayout, organizationCodeError, useAuthForm } from './AuthUi.jsx';
 
 const SessionContext = createContext(null);
 
@@ -11,35 +13,46 @@ export function SessionProvider({ children }) {
   const [session, setSession] = useState({ status: 'idle' });
   const pending = useRef(null);
 
-  const check = useCallback(async () => {
-    if (pending.current) return;
+  const check = useCallback(() => {
+    if (pending.current) return pending.current.result;
     const controller = new AbortController();
-    pending.current = controller;
     setSession({ status: 'checking' });
-    try {
-      const user = await authRequest('me', {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-      });
-      if (!controller.signal.aborted) setSession({ status: 'ready', user });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (error.code === 'PASSWORD_CHANGE_REQUIRED') {
-        setSession({ status: 'ready', user: { mustChangePassword: true } });
-      } else if (error.status === 401) {
-        setSession({ status: 'ready', user: null });
-      } else {
-        setSession({ status: 'error' });
+    const result = (async () => {
+      let next;
+      try {
+        const user = await authRequest('me', {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        next = { status: 'ready', user };
+      } catch (error) {
+        if (error.code === 'PASSWORD_CHANGE_REQUIRED') {
+          next = { status: 'ready', user: { mustChangePassword: true } };
+        } else if (error.status === 401 || error.code === 'ACCOUNT_DISABLED') {
+          next = { status: 'ready', user: null, notice: error.code === 'ACCOUNT_DISABLED' ? error.message : undefined };
+        } else {
+          next = { status: 'error' };
+        }
       }
-    } finally {
-      if (pending.current === controller) pending.current = null;
-    }
+      if (controller.signal.aborted) return;
+      pending.current = null;
+      setSession(next);
+      return next;
+    })();
+    pending.current = { controller, result };
+    return result;
   }, []);
 
-  function setUser(user) {
-    pending.current?.abort();
+  const setUser = useCallback((user, notice) => {
+    pending.current?.controller.abort();
     pending.current = null;
-    setSession({ status: 'ready', user });
-  }
+    setSession({ status: 'ready', user, notice });
+  }, []);
+
+  useEffect(() => {
+    const endSession = event => setUser(null, event.detail);
+    sessionEvents.addEventListener('ended', endSession);
+    return () => sessionEvents.removeEventListener('ended', endSession);
+  }, [setUser]);
 
   return <SessionContext.Provider value={{ session, check, setUser }}>{children}</SessionContext.Provider>;
 }
@@ -48,21 +61,50 @@ export function useSession() {
   return useContext(SessionContext);
 }
 
-export function dashboardDestination(user, from) {
-  if (user.role === 'EMPLOYEE') return '/employee';
-  return typeof from === 'string' && /^\/dashboard(?:[/?#]|$)/.test(from) ? from : '/dashboard/overview';
+export function useDashboardAccess() {
+  const { check } = useSession();
+  const navigate = useNavigate();
+  const active = useRef(null);
+  const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => () => { active.current = null; }, []);
+
+  const open = useCallback(async (replace = false) => {
+    if (active.current) return;
+    const request = check();
+    active.current = request;
+    setBusy(true);
+    const result = await request;
+    if (active.current !== request) return;
+    active.current = null;
+    setBusy(false);
+    if (!result) return;
+    navigate(dashboardAccessDestination(result.user), {
+      replace,
+      state: { sessionUnavailable: result.status === 'error', notice: result.notice },
+    });
+  }, [check, navigate]);
+
+  return { open, busy };
+}
+
+export function DashboardAccessLink({ open, busy, className }) {
+  return <Link className={className} to="/access?open=dashboard" aria-busy={busy} onClick={event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void open();
+  }}>{busy ? 'Opening…' : 'Open Dashboard'}</Link>;
 }
 
 export function RequireSession({ changingPassword = false }) {
   const { session, check } = useSession();
-  const { pathname, search, state } = useLocation();
-  const from = pathname + search;
+  const { pathname, search, hash, state } = useLocation();
+  const from = changingPassword ? state?.from : pathname + search + hash;
   useEffect(() => {
     if (session.status === 'idle') check();
   }, [session.status, check]);
 
-  if (session.status !== 'ready') return <AuthLayout><SessionStatus /></AuthLayout>;
-  if (!session.user) return <Navigate to="/login" replace state={{ from }} />;
+  if (session.status !== 'ready') return <AuthLayout><SessionStatus from={from} /></AuthLayout>;
+  if (!session.user) return <Navigate to="/login" replace state={{ from, notice: session.notice }} />;
   if (changingPassword && !session.user.mustChangePassword) {
     return <Navigate to={dashboardDestination(session.user, state?.from)} replace />;
   }
@@ -72,26 +114,17 @@ export function RequireSession({ changingPassword = false }) {
   return <Outlet />;
 }
 
-export function SessionStatus() {
+function SessionStatus({ from }) {
   const { session, check } = useSession();
   if (session.status === 'error') return <>
+    <h1 id="page-title">Open Dashboard</h1>
     <p className="error" role="alert">Could not check your session. Try again or sign in.</p>
-    <div className="auth-actions">
+    <div className="auth-links">
       <button className="text-action" type="button" onClick={check}>Retry</button>
-      <Link className="text-action" to="/login">Sign in</Link>
+      <Link className="text-action" to="/login" replace state={{ from }}>Sign in</Link>
     </div>
   </>;
   return <p role="status">Checking session…</p>;
-}
-
-export function AuthLayout({ children }) {
-  return <div className="layout">
-    <aside className="brand">
-      <Link className="wordmark" to="/"><span className="mark" aria-hidden="true" />Markora</Link>
-      <p className="brand-footer">Attendance workspace</p>
-    </aside>
-    <main className="workspace"><div className="content">{children}</div></main>
-  </div>;
 }
 
 export function LoginPage() {
@@ -99,7 +132,7 @@ export function LoginPage() {
   const { state, search } = useLocation();
   const navigate = useNavigate();
   const access = new URLSearchParams(search).get('access');
-  return <AuthLayout><LoginForm access={access} notice={state?.notice} onLogin={user => {
+  return <AuthLayout><LoginForm access={access} notice={state?.notice} initialCode={state?.organizationCode} onLogin={user => {
     setUser(user);
     if (user.mustChangePassword) {
       navigate('/change-password', { replace: true, state: { from: state?.from } });
@@ -109,85 +142,93 @@ export function LoginPage() {
   }} /></AuthLayout>;
 }
 
-function LoginForm({ onLogin, notice, access }) {
-  const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+function LoginForm({ onLogin, notice, access, initialCode }) {
+  const outlet = access === 'outlet';
+  const superAdmin = access === 'organization';
+  const { busy, fields, message, submit } = useAuthForm('login', {
+    prepare: ({ organizationCode, username, password }) => ({
+      organizationCode: organizationCode.trim(), username: username.trim(), password, client: 'web',
+    }),
+    validate: body => ({
+      organizationCode: organizationCodeError(body.organizationCode),
+      username: body.username ? undefined : 'Enter your username.',
+    }),
+    onSuccess: ({ user, mustChangePassword }) => onLogin({ ...user, mustChangePassword }),
+  });
 
-  async function signIn(event) {
-    event.preventDefault();
-    if (busy) return;
+  return <>
+    <header>
+      <h1 id="page-title">{outlet ? 'Outlet admin sign in' : superAdmin ? 'Super admin sign in' : 'Sign in'}</h1>
+      <p>{outlet ? 'Sign in to manage attendance at your assigned outlet.'
+        : superAdmin ? 'Sign in to manage your organization and its outlets.'
+        : 'Enter the credentials for your Markora workspace.'}</p>
+    </header>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+      <AuthField id="organization-code" name="organizationCode" label="Organization code" error={fields.organizationCode}
+        defaultValue={initialCode} autoCapitalize="none" spellCheck={false} />
+      <AuthField name="username" label="Username" error={fields.username}
+        autoComplete="username" autoCapitalize="none" spellCheck={false} />
+      <AuthField name="password" label="Password" type="password" error={fields.password} autoComplete="current-password" />
+      {message && <p className="error" role="alert">{message}</p>}
+      <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    </form>
+    <div className="auth-links">
+      {!outlet && <Link className="text-action" to="/forgot-password">Forgot password?</Link>}
+      <Link className="text-action" to="/register">Create an organization</Link>
+    </div>
+    <p className="help">{outlet ? 'Need your code or a new password? Ask your organization’s super admin.'
+      : 'Use the organization code you saved when creating your workspace or received from your administrator.'}</p>
+  </>;
+}
 
-    const fields = new FormData(event.currentTarget);
-    const organizationCode = fields.get('organizationCode').trim();
-    const username = fields.get('username').trim();
-    if (!organizationCode || !username) {
-      setError('Enter your organization code and username.');
-      return;
-    }
+export function RegisterPage() {
+  const [organizationCode, setOrganizationCode] = useState(null);
+  return <AuthLayout>{organizationCode === null ? <>
+    <AccountForm mode="register" onDone={data => setOrganizationCode(data.organizationCode)} />
+    <div className="auth-links"><Link className="text-action" to="/login">Back to sign in</Link></div>
+  </> : <RegistrationComplete organizationCode={organizationCode} />}</AuthLayout>;
+}
 
-    setError('');
-    setBusy(true);
+function RegistrationComplete({ organizationCode }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const code = useRef(null);
+
+  async function copyCode() {
     try {
-      const login = await authRequest('login', {
-        body: { organizationCode, username, password: fields.get('password'), client: 'web' },
-        signal: AbortSignal.timeout(15000),
-      });
-      onLogin({ ...login.user, mustChangePassword: login.mustChangePassword });
-    } catch (failure) {
-      setError(failure.status ? failure.message : 'Could not reach the sign-in service. Try again.');
-    } finally {
-      setBusy(false);
+      await navigator.clipboard.writeText(organizationCode);
+      setCopyStatus('Organization code copied.');
+    } catch {
+      const selection = window.getSelection();
+      if (selection && code.current) {
+        selection.selectAllChildren(code.current);
+        setCopyStatus('Copy the selected organization code.');
+      }
     }
   }
 
   return <>
     <header>
-      <h1 id="page-title">Sign in</h1>
-      <p>{access === 'outlet' ? 'Use the administrator account assigned to your outlet.'
-        : access === 'organization' ? 'Use your organization administrator account.'
-        : 'Use your organization account to access Markora.'}</p>
+      <h1 id="page-title">Check your recovery email</h1>
+      <p>Your organization was created. Verify your recovery email to finish setting up account recovery.</p>
     </header>
-    {notice && <p className="notice" role="status">{notice}</p>}
-    <form onSubmit={signIn} aria-busy={busy}>
-      <div className="field">
-        <label htmlFor="organization-code">Organization code</label>
-        <input id="organization-code" name="organizationCode" autoCapitalize="none" spellCheck={false} required />
+    <div className="organization-code-box">
+      <strong>Organization code</strong>
+      <div className="organization-code-value">
+        <code ref={code}>{organizationCode}</code>
+        <button className="secondary" type="button" onClick={copyCode}>Copy code</button>
       </div>
-      <div className="field">
-        <label htmlFor="username">Username</label>
-        <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-      </div>
-      <div className="field">
-        <label htmlFor="password">Password</label>
-        <div className="password-field">
-          <input id="password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required />
-          <button type="button" className="visibility" onClick={() => setVisible(!visible)} aria-controls="password">
-            {visible ? 'Hide' : 'Show'}
-          </button>
-        </div>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<span aria-hidden="true">→</span></button>
-    </form>
-    <div className="auth-actions">
-      <Link className="text-action" to="/register">Register an organization</Link>
-      <Link className="text-action" to="/forgot-password">Forgot password?</Link>
+      <div className="auth-hint" role="status">{copyStatus}</div>
+      <p className="auth-hint">Save this code. You’ll need it every time you sign in.</p>
     </div>
-    <p className="help">Need your organization code? Contact your administrator.</p>
+    <ol className="verification-next">
+      <li>Open the verification link in your recovery inbox.</li>
+      <li>If it hasn’t arrived, check spam. You can also sign in and resend it from Settings.</li>
+    </ol>
+    <Link className="primary auth-link-primary" replace to="/login?access=organization" state={{ organizationCode }}>
+      Continue to sign in
+    </Link>
   </>;
-}
-
-export function RegisterPage() {
-  const navigate = useNavigate();
-  return <AuthLayout>
-    <AccountForm mode="register" onDone={({ organizationCode }) => {
-      navigate('/login', { replace: true, state: {
-        notice: `Organization created. Save your organization code: ${organizationCode}`,
-      } });
-    }} />
-    <Link className="text-action" to="/login">Back to sign in</Link>
-  </AuthLayout>;
 }
 
 export function PasswordPage() {
@@ -203,13 +244,16 @@ export function PasswordPage() {
         from: state?.from,
       } });
     })} />
-    {error && <p className="error" role="alert">{error}</p>}
-    <button className="text-action" type="button" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
+    {error && <p className="error auth-error" role="alert">{error}</p>}
+    <div className="auth-links">
+      <button className="text-action" type="button" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
+    </div>
   </AuthLayout>;
 }
 
 export function RecoveryPage({ action }) {
   const { hash, pathname, search } = useLocation();
+  const { setUser } = useSession();
   const navigate = useNavigate();
   const [token, setToken] = useState(null);
   useEffect(() => {
@@ -218,7 +262,7 @@ export function RecoveryPage({ action }) {
     navigate({ pathname, search }, { replace: true });
   }, [hash, pathname, search, navigate]);
   return <AuthLayout>{hash ? <p role="status">Opening link…</p>
-    : <RecoveryForm key={token ?? action} action={action} token={token} />}</AuthLayout>;
+    : <RecoveryForm key={token ?? action} action={action} token={token} onReset={() => setUser(null)} />}</AuthLayout>;
 }
 
 export function useSignOut() {
@@ -226,9 +270,11 @@ export function useSignOut() {
   const { setUser } = useSession();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
 
   async function signOut() {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setError('');
     setBusy(true);
     try {
@@ -239,6 +285,7 @@ export function useSignOut() {
         return;
       }
     } finally {
+      pending.current = false;
       setBusy(false);
     }
     setUser(null);
