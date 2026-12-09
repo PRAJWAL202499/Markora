@@ -1,5 +1,12 @@
 # Web and mobile progress
 
+## P3 — Scroll-driven story and Android download
+
+- Added homepage-only GSAP and ScrollTrigger sequences, reading progress, and desktop pins for setup and reporting. Setup steps, rotating sample QR check-in and checkout, and review decisions work locally. Review outcomes update the sample report, which illustrates report generation and Dropbox sync.
+- Expanded `/download` with Android previews, installation, sign-in and device approval. Vite verifies the configured GitHub Releases APK and embeds the tagged direct URL and version. The proposed release and asset returned 404, so the public page shows APK unavailable pending the signed release.
+- `npm.cmd run build` and `npm.cmd test` passed (8/8). Isolated P3 builds with and without mock release metadata passed. `node node_modules/.markora-p3/check-browser.mjs <isolated-dist> <verified-fixture-dist>` passed in Chrome at nine widths from 280 to 1440 px, including desktop pins, touch, reduced motion, route cleanup, zero homepage API requests and both direct APK buttons with the release fixture.
+- Changed `src/home/`, the public pages and styles, release verification and Vite config, web dependency files and setup docs, and the release tests. P3 uses the existing public routes and REST v1 contract. The signed APK will be published separately and configured with `VITE_ANDROID_DOWNLOAD_URL`.
+
 ## P2 — Storytelling product homepage
 
 - Built the forest-green homepage around Fern & Kettle’s journey from paper registers to QR attendance, admin corrections and monthly reports. Added a static dashboard, outlet network, kiosk and Android previews with labeled sample data.

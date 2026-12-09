@@ -1,6 +1,8 @@
 # Markora web
 
-Run `npm ci` and `npm run dev` from `web/`. See [.env.example](.env.example) for the local API URL. Set `VITE_ANDROID_DOWNLOAD_URL` at build time to the published APK or Play Store URL displayed on `/download`.
+Run `npm ci` and `npm run dev` from `web/`. See [.env.example](.env.example) for the local API URL.
+
+After publishing the signed APK on a public GitHub Release, set `VITE_ANDROID_DOWNLOAD_URL` to its direct asset URL. Vite checks that release for the uploaded APK and embeds its version and direct, tagged URL. A blank URL or an asset the build cannot verify shows the unavailable state on `/download`. The browser contacts GitHub only when a visitor starts the download.
 
 ## Render Static Site
 

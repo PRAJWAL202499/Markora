@@ -1,11 +1,19 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { androidRelease } from '../androidRelease.js';
 import {
   AndroidPreview, BeforePreview, HeroPreview, IllustrationIcon, OrganizationPreview,
   ReportPreview, ReviewPreview, ScanPreview, Wordmark,
 } from './AttendanceIllustrations.jsx';
 import './home.css';
 import './illustrations.css';
+import './story.css';
+
+const setupSteps = ['Create an organization.', 'Add outlets and employees.', 'Assign shifts and pair kiosks.'];
+
+function chapterFragment() {
+  return document.getElementById(window.location.hash.slice(1));
+}
 
 function HomeNavigation() {
   return <header className="home-header">
@@ -18,6 +26,7 @@ function HomeNavigation() {
       </nav>
       <Link className="home-button home-button-primary home-nav-action" to="/access">Open Dashboard</Link>
     </div>
+    <div className="home-reading-progress" aria-hidden="true" />
   </header>;
 }
 
@@ -28,18 +37,56 @@ function ChapterLabel({ number, title }) {
 }
 
 export function HomePage() {
+  const home = useRef(null);
+  const [setupStep, setSetupStep] = useState(2);
+  const [reportStep, setReportStep] = useState(2);
+  const [reviewOutcome, setReviewOutcome] = useState(null);
+
   useLayoutEffect(() => {
     // On a direct visit, the browser can look for the fragment before React renders it.
-    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    chapterFragment()?.scrollIntoView();
   }, []);
 
-  return <div className="markora-home" id="top">
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    let generation = 0;
+    let stopMotion;
+
+    async function syncMotion() {
+      const request = ++generation;
+      if (!preference.matches) {
+        stopMotion?.();
+        stopMotion = undefined;
+        setReportStep(2);
+        return;
+      }
+
+      const motion = await import('./storyMotion.js').catch(() => null);
+      if (!motion || request !== generation) return;
+      const target = chapterFragment();
+      const headerHeight = home.current.querySelector('.home-header').offsetHeight;
+      const atTarget = target && Math.abs(target.getBoundingClientRect().top - headerHeight) <= 2;
+      stopMotion = motion.mountStoryMotion(home.current, setSetupStep, setReportStep);
+      // A desktop pin can add scroll space before an already aligned chapter link.
+      if (atTarget) target.scrollIntoView();
+    }
+
+    syncMotion();
+    preference.addEventListener('change', syncMotion);
+    return () => {
+      generation++;
+      preference.removeEventListener('change', syncMotion);
+      stopMotion?.();
+    };
+  }, []);
+
+  return <div className="markora-home" id="top" ref={home}>
     <a className="home-skip-link" href="#home-content">Skip to content</a>
     <HomeNavigation />
     <main id="home-content" tabIndex={-1}>
       <section className="home-hero home-wrap" aria-labelledby="home-title">
         <div className="home-hero-copy">
-          <h1 id="home-title">Make every <em>working day count.</em></h1>
+          <h1 id="home-title"><span>Make every</span> <em>working day count.</em></h1>
           <div className="home-intro">
             <p>From the first check-in to the final monthly report. One connected attendance workspace for your entire workforce.</p>
             <div className="home-actions">
@@ -68,13 +115,13 @@ export function HomePage() {
             <ChapterLabel number="02" title="A fresh start" />
             <h2 id="setup-title">Bring everyone together.</h2>
             <ol className="home-setup-steps">
-              <li>Create an organization.</li>
-              <li>Add outlets and employees.</li>
-              <li>Assign shifts and pair kiosks.</li>
+              {setupSteps.map((title, index) => <li key={title}>
+                <button type="button" aria-controls="setup-preview" aria-pressed={setupStep === index} onClick={() => setSetupStep(index)}>{title}</button>
+              </li>)}
             </ol>
             <p>Upload a names-only Excel file for each outlet and shift. Markora generates employee IDs, usernames and temporary passwords for first sign-in.</p>
           </div>
-          <OrganizationPreview />
+          <OrganizationPreview step={setupStep} />
         </div>
       </section>
 
@@ -100,7 +147,7 @@ export function HomePage() {
             </div>
             <p>Ravi leaves early. Meera misses her checkout window. Both records go to review. Admins can correct attendance, decide how each day counts and give a reason. Markora keeps a history of who changed what and why.</p>
           </div>
-          <ReviewPreview />
+          <ReviewPreview outcome={reviewOutcome} onResolve={setReviewOutcome} />
         </div>
       </section>
 
@@ -111,7 +158,7 @@ export function HomePage() {
             <h2 id="month-title">Less counting. <em>More clarity.</em></h2>
             <p>Fern &amp; Kettle’s admins can see full days, half days, absences and holiday work in a live month-to-date report. Download Excel or CSV, or connect Dropbox for scheduled weekly detail and monthly summaries.</p>
           </div>
-          <ReportPreview />
+          <ReportPreview step={reportStep} outcome={reviewOutcome} />
         </div>
       </section>
 
@@ -120,10 +167,12 @@ export function HomePage() {
           <div className="home-chapter-copy">
             <h2 id="android-title">Your working day. <em>In your pocket.</em></h2>
             <p>Check in, check out and see your attendance history in the Markora Android app.</p>
-            <Link className="home-button home-button-primary" to="/download">
+            {androidRelease ? <a className="home-button home-button-primary" href={androidRelease.url}>
               <IllustrationIcon name="download" /> Download Android App
-            </Link>
-            <p className="home-download-note">Sign in with the credentials your organization gives you.</p>
+            </a> : <Link className="home-button home-button-primary" to="/download">
+              <IllustrationIcon name="download" /> Download Android App
+            </Link>}
+            <p className="home-download-note">Sign in with the credentials your organization gives you.{androidRelease && <> <Link to="/download">Installation help</Link></>}</p>
           </div>
           <AndroidPreview />
         </div>

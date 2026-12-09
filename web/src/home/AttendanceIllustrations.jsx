@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 const iconPaths = {
@@ -26,9 +26,9 @@ export function Wordmark() {
   return <span className="home-wordmark"><span className="mark" aria-hidden="true" />Markora</span>;
 }
 
-function Artwork({ kind, caption, children }) {
-  return <figure className={`home-figure home-figure--${kind}`}>
-    <div className={`home-art home-art--${kind}`} aria-hidden="true">{children}</div>
+function Artwork({ kind, caption, id, visualOnly = true, children }) {
+  return <figure className={`home-figure home-figure--${kind}`} id={id}>
+    <div className={`home-art home-art--${kind}`} aria-hidden={visualOnly || undefined}>{children}</div>
     <figcaption>{caption}</figcaption>
   </figure>;
 }
@@ -81,16 +81,20 @@ function DashboardPreview() {
   </div>;
 }
 
-const qrModules = QRCode.create('Markora illustrative kiosk preview', { errorCorrectionLevel: 'M' }).modules;
-const qrCells = [];
-qrModules.data.forEach((dark, index) => {
-  if (dark) qrCells.push(`M${index % qrModules.size} ${Math.floor(index / qrModules.size)}h1v1h-1z`);
+const qrCadence = 8;
+const demoCodes = [1, 2, 3].map(number => {
+  const { size, data } = QRCode.create(`Markora homepage demo QR ${number}`, { errorCorrectionLevel: 'M' }).modules;
+  const cells = [];
+  data.forEach((dark, index) => {
+    if (dark) cells.push(`M${index % size} ${Math.floor(index / size)}h1v1h-1z`);
+  });
+  return { size, path: cells.join(' ') };
 });
 
-function SampleQr() {
-  return <svg className="preview-qr" viewBox={`-2 -2 ${qrModules.size + 4} ${qrModules.size + 4}`}
-    aria-hidden="true" shapeRendering="crispEdges">
-    <path fill="currentColor" d={qrCells.join(' ')} />
+function SampleQr({ code }) {
+  const { size, path } = demoCodes[code];
+  return <svg className="preview-qr" viewBox={`-2 -2 ${size + 4} ${size + 4}`} aria-hidden="true" shapeRendering="crispEdges">
+    <path fill="currentColor" d={path} />
   </svg>;
 }
 
@@ -126,19 +130,24 @@ function HistoryScreen() {
   </>;
 }
 
-function ScannerScreen() {
+function ScannerScreen({ code, step }) {
   return <div className="preview-scanner">
-    <strong>Scan to check in</strong>
-    <span>Point at your outlet kiosk</span>
-    <div className="preview-viewfinder"><SampleQr /></div>
+    <strong>{['Scan to check in', 'Scan to check out', 'Attendance complete'][step]}</strong>
+    {step < 2 && <>
+      <span>Point at your outlet kiosk</span>
+      <div className="preview-viewfinder"><SampleQr code={code} /></div>
+    </>}
+    {step > 0 && <span className="preview-scan-result" key={step}>
+      <IllustrationIcon name="check" /> {step === 1 ? 'In at 08:00 AM' : 'Out at 05:00 PM'}
+    </span>}
   </div>;
 }
 
-function PhonePreview({ screen }) {
+function PhonePreview({ screen, code, scanStep }) {
   return <div className={`preview-phone preview-phone--${screen}`}>
     <div className="preview-phone-screen">
-      <div className="preview-phone-system"><span>08:00</span><span className="preview-camera" /><span className="preview-battery" /></div>
-      {screen === 'scan' ? <ScannerScreen /> : <>
+      <div className="preview-phone-system"><span>{scanStep === 2 ? '17:00' : '08:00'}</span><span className="preview-camera" /><span className="preview-battery" /></div>
+      {screen === 'scan' ? <ScannerScreen code={code} step={scanStep} /> : <>
         <div className="preview-phone-brand"><Wordmark /></div>
         {screen === 'history' ? <HistoryScreen /> : <TodayScreen />}
       </>}
@@ -178,48 +187,110 @@ export function BeforePreview() {
 }
 
 const outlets = ['Indiranagar', 'Whitefield', 'Koramangala'];
+const setupStates = ['Organization created', 'Employees added', 'Kiosks paired'];
 
-export function OrganizationPreview() {
-  return <Artwork kind="organization" caption="Sample organization and outlets">
-    <div className="preview-organization">
-      <span className="mark" />
-      <div><strong>Fern &amp; Kettle</strong><span>Organization</span></div>
-    </div>
-    <svg className="preview-network" viewBox="0 0 300 124" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M150 0v113 M50 113V66q0-8 8-8h184q8 0 8 8v47" fill="none" stroke="currentColor" strokeWidth="1.15" vectorEffect="non-scaling-stroke" />
-      <circle cx="150" cy="58" r="3.5" fill="currentColor" />
-    </svg>
-    <div className="preview-outlets">
-      {outlets.map(name => <div className="preview-outlet" key={name}>
-        <IllustrationIcon name="outlet" /><strong>{name}</strong><span>Kiosk paired</span>
-      </div>)}
-    </div>
-  </Artwork>;
-}
-
-export function ScanPreview() {
-  return <Artwork kind="scan" caption="Illustrative kiosk and Android scanner">
-    <div className="preview-kiosk">
-      <div className="preview-kiosk-screen">
-        <div className="preview-kiosk-bar"><Wordmark /><small>Indiranagar outlet</small></div>
-        <strong>Scan this code</strong>
-        <SampleQr />
-        <span className="preview-refresh"><i /> Refreshes in 18s</span>
+export function OrganizationPreview({ step }) {
+  return <Artwork kind="organization" id="setup-preview" caption={<>
+    Sample organization and outlets <span className="home-visually-hidden">{setupStates[step]}</span>
+  </>}>
+    <div className="preview-setup" data-step={step}>
+      <div className="preview-organization">
+        <span className="mark" />
+        <div><strong>Fern &amp; Kettle</strong><span>Organization</span></div>
+      </div>
+      <svg className="preview-network" viewBox="0 0 300 124" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M150 0v113 M50 113V66q0-8 8-8h184q8 0 8 8v47" pathLength="1"
+          fill="none" stroke="currentColor" strokeWidth="1" />
+        <circle cx="150" cy="58" r="3.5" fill="currentColor" />
+      </svg>
+      <div className="preview-outlets">
+        {outlets.map(name => <div className="preview-outlet" key={name}>
+          <IllustrationIcon name="outlet" /><strong>{name}</strong><span>{['Planned outlet', 'Employees added', 'Kiosk paired'][step]}</span>
+        </div>)}
       </div>
     </div>
-    <PhonePreview screen="scan" />
   </Artwork>;
 }
 
-export function ReviewPreview() {
-  return <Artwork kind="reviews" caption="Sample review queue and attendance correction">
+const scanActions = ['Scan QR', 'Scan QR to check out', 'Reset scan demo'];
+const scanMessages = ['Try a sample check-in.', 'Demo check-in at 08:00 AM.', 'Demo checkout at 05:00 PM.'];
+
+export function ScanPreview() {
+  const kiosk = useRef(null);
+  const [step, setStep] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(() => window.matchMedia('(prefers-reduced-motion: no-preference)').matches);
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    let visible = false;
+    let timer;
+    function syncRotation() {
+      setMotionAllowed(motion.matches);
+      window.clearInterval(timer);
+      if (motion.matches && !paused && visible && !document.hidden) {
+        timer = window.setInterval(() => setElapsed(seconds => (seconds + 1) % (qrCadence * demoCodes.length)), 1000);
+      }
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncRotation();
+    });
+    observer.observe(kiosk.current);
+    motion.addEventListener('change', syncRotation);
+    document.addEventListener('visibilitychange', syncRotation);
+
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+      motion.removeEventListener('change', syncRotation);
+      document.removeEventListener('visibilitychange', syncRotation);
+    };
+  }, [paused]);
+
+  const code = Math.floor(elapsed / qrCadence);
+  const remaining = qrCadence - elapsed % qrCadence;
+  let rotationLabel = 'Static demo code';
+  if (motionAllowed) rotationLabel = paused ? 'Rotation paused' : `Refreshes in ${remaining}s`;
+
+  return <Artwork kind="scan" id="scan-preview" caption={<>
+    Illustrative kiosk and Android scanner
+    <div className="home-scan-controls">
+      <div className="home-demo-actions">
+        <button type="button" className="home-button home-button-primary" aria-controls="scan-preview"
+          onClick={() => setStep(value => (value + 1) % scanActions.length)}><IllustrationIcon name="scan" /> {scanActions[step]}</button>
+        {motionAllowed && <button type="button" className="home-button home-button-outline" aria-controls="scan-kiosk"
+          onClick={() => setPaused(value => !value)}>{paused ? 'Resume QR' : 'Pause QR'}</button>}
+      </div>
+      <p role="status">{scanMessages[step]}</p>
+    </div>
+  </>}>
+    <div className="preview-kiosk" id="scan-kiosk" ref={kiosk}>
+      <div className="preview-kiosk-screen">
+        <div className="preview-kiosk-bar"><Wordmark /><small>Indiranagar outlet</small></div>
+        <strong>Scan this demo QR</strong>
+        <SampleQr code={code} />
+        <span className="preview-refresh"><i /> {rotationLabel}</span>
+      </div>
+    </div>
+    <PhonePreview screen="scan" code={code} scanStep={step} />
+  </Artwork>;
+}
+
+const reviewDecisions = ['Full day', 'Half day', 'Absence'];
+
+export function ReviewPreview({ outcome, onResolve }) {
+  const [decision, setDecision] = useState(reviewDecisions[0]);
+  return <Artwork kind="reviews" visualOnly={false} caption="Sample review queue and attendance correction">
     <div className="preview-reviews">
       <div className="preview-reviews-queue">
-        <div className="preview-reviews-heading"><strong>Attendance reviews</strong><PreviewStatus tone="amber">2 open</PreviewStatus></div>
+        <div className="preview-reviews-heading"><strong>Attendance reviews</strong><PreviewStatus tone="amber">{outcome ? '1 open' : '2 open'}</PreviewStatus></div>
         <div className="preview-review-row" data-selected="true">
           <span className="preview-avatar">RM</span>
           <div><strong>Ravi Menon</strong><small>8 Oct, Indiranagar</small></div>
-          <PreviewStatus tone="amber">Early checkout</PreviewStatus>
+          <PreviewStatus tone={outcome ? 'green' : 'amber'}>{outcome ? `Resolved: ${outcome}` : 'Early checkout'}</PreviewStatus>
         </div>
         <div className="preview-review-row">
           <span className="preview-avatar">MS</span>
@@ -232,24 +303,39 @@ export function ReviewPreview() {
         <div className="preview-correction-details">
           <div><small>Scheduled end</small><strong>05:00 PM</strong></div>
           <div><small>Actual checkout</small><strong>04:32 PM</strong></div>
-          <div><small>Admin decision</small><strong>Full day</strong></div>
-          <div><small>Reason</small><strong>Approved early departure</strong></div>
+          <label className="preview-decision">
+            <span>Admin decision</span>
+            <select value={decision} disabled={Boolean(outcome)} onChange={event => setDecision(event.target.value)}>
+              {reviewDecisions.map(option => <option key={option}>{option}</option>)}
+            </select>
+          </label>
+          <div><small>Reason</small><strong>{decision === 'Full day' ? 'Approved early departure' : 'Reviewed early departure'}</strong></div>
         </div>
-        <span className="preview-audit"><IllustrationIcon name="sheet" /> Changes recorded in the attendance history</span>
+        <div className="home-demo-actions">
+          <button type="button" className="home-button home-button-primary" onClick={() => onResolve(outcome ? null : decision)}>
+            {outcome ? 'Reset review demo' : 'Resolve demo review'}
+          </button>
+          <span className="preview-audit"><IllustrationIcon name="sheet" /> Changes recorded in the attendance history</span>
+        </div>
+        <p className="preview-review-feedback" role="status">{outcome ? `Demo resolved as ${outcome.toLowerCase()}. 1 review remains open.` : 'Choose an outcome for this sample record.'}</p>
       </div>
     </div>
   </Artwork>;
 }
 
-export function ReportPreview() {
-  return <Artwork kind="report" caption="Illustrative monthly attendance report">
-    <div className="preview-report">
+const raviTotals = { 'Full day': [19, 2, 1, 0], 'Half day': [18, 3, 1, 0], Absence: [18, 2, 2, 0] };
+const reportStates = ['Generating sample report', 'Sample report ready', 'Dropbox sync illustrated'];
+
+export function ReportPreview({ step, outcome }) {
+  return <Artwork kind="report" visualOnly={false} caption="Illustrative monthly attendance report">
+    <div className="preview-report" data-step={step}>
       <div className="preview-report-top">
         <div><span>October 2026</span><strong>Monthly attendance</strong></div>
         <span className="preview-report-format"><IllustrationIcon name="download" /> Excel / CSV</span>
+        <span className="preview-report-progress" />
       </div>
       <PreviewTable headings={['Employee', 'Full days', 'Half days', 'Absent', 'Holiday work']} rows={[
-        ['Asha Rao', 21, 1, 0, 1], ['Ravi Menon', 19, 2, 1, 0],
+        ['Asha Rao', 21, 1, 0, 1], ['Ravi Menon', ...raviTotals[outcome ?? 'Full day']],
         ['Meera Shah', 20, 0, 2, 0], ['Kabir Das', 18, 1, 3, 1],
       ]} />
       <div className="preview-export">
@@ -257,6 +343,7 @@ export function ReportPreview() {
           <path d="m6 2 6 4-6 4-6-4zm12 0 6 4-6 4-6-4zM6 10l6 4-6 4-6-4zm12 0 6 4-6 4-6-4zm-6 6 6 4-6 4-6-4z" />
         </svg>
         <div><strong>Dropbox exports</strong><span>Weekly detail and monthly summaries</span></div>
+        <span className="preview-export-state">{reportStates[step]}</span>
       </div>
     </div>
   </Artwork>;

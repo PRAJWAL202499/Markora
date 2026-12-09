@@ -43,3 +43,38 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+.android-download {
+  --home-line: var(--rule);
+  --home-prose: var(--subtle);
+  --home-emphasis: var(--green);
+  width: min(100%, 1240px);
+  padding-block: clamp(48px, 8vw, 112px);
+}
+
+.android-download-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+  align-items: center;
+  gap: clamp(26px, 5vw, 70px);
+}
+
+.android-release-version { font-weight: 650; }
+.android-release-unavailable { display: grid; gap: 4px; padding-inline-start: 14px; border-inline-start: 2px solid var(--green); }
+.android-release-unavailable strong { color: var(--ink); }
+.android-download .link-button { gap: 8px; }
+.android-download .link-button .home-icon { width: 17px; height: 17px; }
+
+.android-install {
+  margin-block-start: clamp(38px, 7vw, 86px);
+  padding-block-start: clamp(26px, 4vw, 50px);
+  border-block-start: 1px solid var(--rule);
+}
+
+.android-install h2 { margin: 0; letter-spacing: -.04em; }
+.android-install ol { display: grid; gap: 9px; max-width: 68ch; margin: 14px 0 30px; padding-inline-start: 1.3em; color: var(--subtle); line-height: 1.6; }
+.android-install p { max-width: 68ch; margin: 12px 0 0; }
+
+@media (max-width: 670px) {
+  .android-download-intro { grid-template-columns: minmax(0, 1fr); }
+}
